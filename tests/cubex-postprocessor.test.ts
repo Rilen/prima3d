@@ -76,7 +76,7 @@ describe("postProcessToBfb — temperatura e extrusão", () => {
   it("desliga o aquecimento no encerramento", () => {
     expect(temps[temps.length - 1]).toBe("M104 S0");
     const thermometerOff = lines.lastIndexOf("M104 S0");
-    const endMove = lines.findIndex((l) => l === "G1 X0 Y0 F4800");
+    const endMove = lines.length - 3;
     expect(thermometerOff).toBeLessThan(endMove);
   });
 
@@ -117,30 +117,30 @@ describe("postProcessToBfb — temperatura e extrusão", () => {
     expect(extruding).toBe(false);
   });
 
-  it("usa G1 com feed e mantém Z monotônico", () => {
-    const zValues = lines
-      .filter((l) => /^G1 Z/.test(l))
-      .map((l) => Number(l.split(/\s+/)[1].slice(1)));
+  it("emite X, Y, Z e F em todos os movimentos e mantém Z monotônico", () => {
+    const moves = lines.filter((line) => line.startsWith("G1 "));
+    expect(moves.length).toBeGreaterThan(1);
+    expect(moves[0]).toBe("G1 X0 Y0 Z0.2 F600");
 
-    expect(zValues.length).toBeGreaterThan(1);
+    const zValues = moves.map((line) => {
+      const match = /^G1 X-?\d+(?:\.\d+)? Y-?\d+(?:\.\d+)? Z(\d+(?:\.\d+)?) F[1-9]\d*$/.exec(line);
+      expect(match, line).not.toBeNull();
+      return Number(match?.[1]);
+    });
     for (let i = 1; i < zValues.length; i++) {
       expect(zValues[i]).toBeGreaterThanOrEqual(zValues[i - 1]);
     }
-    expect(zValues[0]).toBeCloseTo(0.2, 3);
-    expect(lines.some((l) => /^G1 X-?[\d.]+ Y-?[\d.]+ F\d+$/.test(l))).toBe(true);
   });
 
   it("finaliza com Z seguro e retorno para X0 Y0", () => {
-    const xyIndexes = lines
-      .map((line, index) => ({ line, index }))
-      .filter(({ line }) => /^G1 X/.test(line));
-    const last = xyIndexes[xyIndexes.length - 1];
-
-    expect(last.line).toBe("G1 X0 Y0 F4800");
-    expect(lines[last.index - 1]).toMatch(/^G1 Z/);
-
-    const safeZ = Number(lines[last.index - 1].slice(4).split(" ")[0]);
+    const moves = lines.filter((line) => line.startsWith("G1 "));
+    const [lastPrintMove, lift, park] = moves.slice(-3);
+    const [, lastX, lastY] = lastPrintMove.split(" ");
+    const safeZ = Number(lift.split(" ")[3].slice(1));
     const topZ = 10;
+
+    expect(lift).toBe(`G1 ${lastX} ${lastY} Z${safeZ} F300`);
+    expect(park).toBe(`G1 X0 Y0 Z${safeZ} F4800`);
     expect(safeZ).toBeGreaterThanOrEqual(topZ + 30 - 1e-6);
     expect(safeZ).toBeLessThanOrEqual(CUBEX_BED.height);
     expect(doc.stats.maxZ).toBeCloseTo(10, 3);

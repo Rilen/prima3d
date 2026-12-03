@@ -72,6 +72,10 @@ function fmt(v: number, decimals = 3): string {
   return v.toFixed(decimals).replace(/0+$/, "").replace(/\.$/, "");
 }
 
+function linearMove(x: number, y: number, z: number, feed: number): string {
+  return `G1 X${fmt(x)} Y${fmt(y)} Z${fmt(z)} F${fmt(feed, 0)}`;
+}
+
 export function postProcessToBfb(
   plan: SlicePlan,
   options: BfbOptions,
@@ -123,7 +127,7 @@ export function postProcessToBfb(
 
     turnOff();
     if (layer.z !== lastZ) {
-      push(`G1 Z${fmt(layer.z)} F600`);
+      push(linearMove(lastX, lastY, layer.z, 600));
       lastZ = layer.z;
     }
     if (li === 1) push(`M104 S${fmt(otherTemp, 0)}`);
@@ -138,8 +142,7 @@ export function postProcessToBfb(
         ) {
           continue;
         }
-        const feedPart = move.feed !== lastFeed ? ` F${fmt(move.feed, 0)}` : "";
-        push(`G1 X${fmt(move.x)} Y${fmt(move.y)}${feedPart}`);
+        push(linearMove(move.x, move.y, layer.z, move.feed));
         lastX = move.x;
         lastY = move.y;
         lastFeed = move.feed;
@@ -164,8 +167,7 @@ export function postProcessToBfb(
         currentRpm = rpm;
       }
 
-      const feedPart = move.feed !== lastFeed ? ` F${fmt(move.feed, 0)}` : "";
-      push(`G1 X${fmt(move.x)} Y${fmt(move.y)}${feedPart}`);
+      push(linearMove(move.x, move.y, layer.z, move.feed));
       lastX = move.x;
       lastY = move.y;
       lastFeed = move.feed;
@@ -178,8 +180,8 @@ export function postProcessToBfb(
   push("M103");
   const topZ = plan.layers[plan.layers.length - 1]?.z ?? 0;
   const safeZ = Math.min(bedHeight, Math.max(topZ + 30, 30));
-  push(`G1 Z${fmt(safeZ)} F300`);
-  push("G1 X0 Y0 F4800");
+  push(linearMove(lastX, lastY, safeZ, 300));
+  push(linearMove(0, 0, safeZ, 4800));
   push("M103");
 
   // --- Serialização: CRLF, sem BOM, somente ASCII ---
