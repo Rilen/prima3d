@@ -1,0 +1,192 @@
+import { describe, expect, it } from "vitest";
+import { parseStl, sliceModel } from "@/lib/slicer/stl-slicer";
+import {
+  computeExtruderRpm,
+  postProcessToBfb,
+  sanitizeBfbFileName,
+} from "@/lib/bfb/cubex-postprocessor";
+import { CUBEX_BED, EXTRUSION, TEMPERATURES, WALLS } from "@/lib/bfb/cubex-profiles";
+import { boxTriangles, buildBinaryStl } from "./helpers/stl-fixtures";
+
+function buildDocument() {
+  const stl = parseStl(
+    buildBinaryStl(boxTriangles({ min: [0, 0, 0], max: [20, 20, 10] })),
+  );
+  const plan = sliceModel(stl, {
+    layerHeight: 0.2,
+    infillDensity: 0.2,
+    wallCount: WALLS.count,
+    extrusionWidth: EXTRUSION.extrusionWidth,
+    infillAngleDeg: 45,
+    solidTopBottomMm: WALLS.topBottomMm,
+    supports: false,
+    bedWidth: CUBEX_BED.width,
+    bedDepth: CUBEX_BED.depth,
+    bedHeight: CUBEX_BED.height,
+  });
+  const doc = postProcessToBfb(plan, {
+    layerHeight: 0.2,
+    extrusionWidth: EXTRUSION.extrusionWidth,
+    bedHeight: CUBEX_BED.height,
+  });
+  return { plan, doc, lines: doc.content.split("\r\n") };
+}
+
+describe("postProcessToBfb — cabeçalho e codificação", () => {
+  const { doc, lines } = buildDocument();
+
+  it("começa exatamente com ^Firmware:v1.07", () => {
+    expect(lines[0]).toBe("^Firmware:v1.07");
+    expect(doc.content.startsWith("^Firmware:v1.07\r\n")).toBe(true);
+  });
+
+  it("não contém tags de cartucho ou DRM", () => {
+    expect(doc.content).not.toMatch(/\^MaterialCode/i);
+    expect(doc.content).not.toMatch(/\^DRM/i);
+    expect(doc.content).not.toMatch(/\^Cartridge/i);
+  });
+
+  it("é ASCII puro, sem BOM", () => {
+    expect(Array.from(doc.bytes.slice(0, 3))).not.toEqual([0xef, 0xbb, 0xbf]);
+    for (const byte of doc.bytes) {
+      const isCrlf = byte === 0x0d || byte === 0x0a;
+      expect(isCrlf || (byte >= 0x20 && byte <= 0x7e)).toBe(true);
+    }
+    expect(doc.content).toMatch(/^[\x20-\x7E\r\n]+$/);
+  });
+
+  it("usa CRLF em 100% das linhas", () => {
+    expect(doc.content).toContain("\r\n");
+    expect(doc.content.replace(/\r\n/g, "")).not.toMatch(/[\r\n]/);
+    expect(doc.content.endsWith("\r\n")).toBe(true);
+    expect(lines[lines.length - 1]).toBe("");
+  });
+});
+
+describe("postProcessToBfb — temperatura e extrusão", () => {
+  const { doc, lines } = buildDocument();
+  const temps = lines.filter((l) => l.startsWith("M104 S"));
+
+  it("aquece a 205 °C na primeira camada e 195 °C nas demais", () => {
+    expect(temps[0]).toBe(`M104 S${TEMPERATURES.firstLayerC}`);
+    expect(lines).toContain(`M109 S${TEMPERATURES.firstLayerC}`);
+    expect(temps[1]).toBe(`M104 S${TEMPERATURES.otherLayersC}`);
+  });
+
+  it("desliga o aquecimento no encerramento", () => {
+    expect(temps[temps.length - 1]).toBe("M104 S0");
+    const thermometerOff = lines.lastIndexOf("M104 S0");
+    const endMove = lines.findIndex((l) => l === "G1 X0 Y0 F4800");
+    expect(thermometerOff).toBeLessThan(endMove);
+  });
+
+  it("aquece antes da primeira extrusão", () => {
+    const firstExtrude = lines.findIndex((l) => l === "M101");
+    const heat = lines.findIndex((l) => l.startsWith("M104 S205"));
+    expect(heat).toBeGreaterThan(-1);
+    expect(heat).toBeLessThan(firstExtrude);
+  });
+
+  it("emite M108 S<rpm> imediatamente antes de cada M101", () => {
+    const starts = lines
+      .map((line, index) => ({ line, index }))
+      .filter(({ line }) => line.startsWith("M101"));
+
+    expect(starts.length).toBeGreaterThan(0);
+    for (const { index } of starts) {
+      expect(lines[index - 1]).toMatch(/^M108 S\d+(\.\d+)?$/);
+      const rpm = Number(lines[index - 1].slice(6));
+      expect(rpm).toBeGreaterThan(0);
+      expect(rpm).toBeLessThanOrEqual(255);
+    }
+  });
+
+  it("mantém M101/M103 balanceados (nunca liga duas vezes seguidas)", () => {
+    let extruding = false;
+    let starts = 0;
+    for (const line of lines) {
+      if (line === "M101") {
+        expect(extruding).toBe(false);
+        extruding = true;
+        starts++;
+      } else if (line === "M103") {
+        extruding = false;
+      }
+    }
+    expect(starts).toBeGreaterThan(0);
+    expect(extruding).toBe(false);
+  });
+
+  it("usa G1 com feed e mantém Z monotônico", () => {
+    const zValues = lines
+      .filter((l) => /^G1 Z/.test(l))
+      .map((l) => Number(l.split(/\s+/)[1].slice(1)));
+
+    expect(zValues.length).toBeGreaterThan(1);
+    for (let i = 1; i < zValues.length; i++) {
+      expect(zValues[i]).toBeGreaterThanOrEqual(zValues[i - 1]);
+    }
+    expect(zValues[0]).toBeCloseTo(0.2, 3);
+    expect(lines.some((l) => /^G1 X-?[\d.]+ Y-?[\d.]+ F\d+$/.test(l))).toBe(true);
+  });
+
+  it("finaliza com Z seguro e retorno para X0 Y0", () => {
+    const xyIndexes = lines
+      .map((line, index) => ({ line, index }))
+      .filter(({ line }) => /^G1 X/.test(line));
+    const last = xyIndexes[xyIndexes.length - 1];
+
+    expect(last.line).toBe("G1 X0 Y0 F4800");
+    expect(lines[last.index - 1]).toMatch(/^G1 Z/);
+
+    const safeZ = Number(lines[last.index - 1].slice(4).split(" ")[0]);
+    const topZ = 10;
+    expect(safeZ).toBeGreaterThanOrEqual(topZ + 30 - 1e-6);
+    expect(safeZ).toBeLessThanOrEqual(CUBEX_BED.height);
+    expect(doc.stats.maxZ).toBeCloseTo(10, 3);
+  });
+});
+
+describe("computeExtruderRpm", () => {
+  it("cresce com o avanço e fica na faixa esperada do PLA", () => {
+    const slow = computeExtruderRpm(1200, 0.2, 0.48);
+    const fast = computeExtruderRpm(2400, 0.2, 0.48);
+
+    expect(slow).toBeGreaterThan(0);
+    expect(fast).toBeGreaterThan(slow);
+    expect(fast / slow).toBeCloseTo(2, 1);
+    expect(fast).toBeGreaterThan(20);
+    expect(fast).toBeLessThan(60);
+  });
+
+  it("nunca devolve zero nem passa de 255", () => {
+    expect(computeExtruderRpm(0, 0.2, 0.48)).toBeGreaterThanOrEqual(0.5);
+    expect(computeExtruderRpm(100000, 0.2, 0.48)).toBe(255);
+  });
+});
+
+describe("sanitizeBfbFileName", () => {
+  it("remove acentos, espaços e troca a extensão", () => {
+    expect(sanitizeBfbFileName("cubo calibração.stl")).toBe("cubo_calibracao.bfb");
+    expect(sanitizeBfbFileName("PEÇA-FINAL.STL")).toBe("PECA-FINAL.bfb");
+    expect(sanitizeBfbFileName("peça com furo (v2).stl")).toBe("peca_com_furo_v2.bfb");
+  });
+
+  it("limita o nome para caber no FAT32", () => {
+    const name = sanitizeBfbFileName(`${"a".repeat(80)}.stl`);
+    expect(name).toBe(`${"a".repeat(40)}.bfb`);
+    expect(name.length).toBeLessThanOrEqual(44);
+  });
+
+  it("usa um nome padrão quando não sobra nada", () => {
+    expect(sanitizeBfbFileName("")).toBe("prima3d.bfb");
+    expect(sanitizeBfbFileName("ção.stl")).toBe("cao.bfb");
+  });
+
+  it("nunca devolve caracteres inválidos", () => {
+    for (const input of ["a b\0c.stl", "ñandú.stl", "  .stl", "x/y\\z.stl"]) {
+      const name = sanitizeBfbFileName(input);
+      expect(name).toMatch(/^[A-Za-z0-9._-]+\.bfb$/);
+    }
+  });
+});

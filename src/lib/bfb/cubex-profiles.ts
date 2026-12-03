@@ -1,0 +1,130 @@
+/**
+ * Perfis de fatiamento pré-configurados para a Cubify CubeX (Faculdade CNEC).
+ *
+ * Parâmetros de fábrica usados quando o `.ini` original não está disponível:
+ *  - Volume de impressão: 230 (X) x 270 (Y) x 240 (Z) mm, origem no centro da mesa.
+ *  - Bico: 0.5 mm  ->  largura de extrusão efetiva de 0.48 mm.
+ *  - Filamento: PLA 1.75 mm, extrusor calibrado em 1.70 mm (compensação de fluxo).
+ *  - Mesa: sem aquecimento ativo; adesivo líquido.
+ */
+
+export type ProfileId = "rapido" | "padrao" | "alta-definicao";
+
+export interface CubeXProfile {
+  id: ProfileId;
+  label: string;
+  description: string;
+  /** Altura de camada em mm. */
+  layerHeight: number;
+  /** Densidade de preenchimento (0..1). */
+  infillDensity: number;
+  /** Suporte habilitado por padrão? */
+  supports: boolean;
+  /** Permite o usuário alternar suporte? */
+  supportsOptional: boolean;
+}
+
+export interface SliceSettings {
+  profileId: ProfileId;
+  layerHeight: number;
+  infillDensity: number;
+  supports: boolean;
+}
+
+export const PROFILES: readonly CubeXProfile[] = [
+  {
+    id: "rapido",
+    label: "PLA Rápido / Rascunho",
+    description: "Camada 0,25 mm · 15% de preenchimento · sem suporte",
+    layerHeight: 0.25,
+    infillDensity: 0.15,
+    supports: false,
+    supportsOptional: false,
+  },
+  {
+    id: "padrao",
+    label: "PLA Padrão (Recomendado CNEC)",
+    description: "Camada 0,20 mm · 20% de preenchimento · suporte opcional",
+    layerHeight: 0.2,
+    infillDensity: 0.2,
+    supports: false,
+    supportsOptional: true,
+  },
+  {
+    id: "alta-definicao",
+    label: "PLA Alta Definição",
+    description: "Camada 0,15 mm · 25% de preenchimento · suporte opcional",
+    layerHeight: 0.15,
+    infillDensity: 0.25,
+    supports: false,
+    supportsOptional: true,
+  },
+] as const;
+
+export function getProfile(id: ProfileId): CubeXProfile {
+  const profile = PROFILES.find((p) => p.id === id);
+  if (!profile) throw new Error(`Perfil desconhecido: ${id}`);
+  return profile;
+}
+
+export function settingsFromProfile(id: ProfileId): SliceSettings {
+  const profile = getProfile(id);
+  return {
+    profileId: profile.id,
+    layerHeight: profile.layerHeight,
+    infillDensity: profile.infillDensity,
+    supports: profile.supports,
+  };
+}
+
+/** Mesa da CubeX em mm (origem no centro). */
+export const CUBEX_BED = {
+  width: 230,
+  depth: 270,
+  height: 240,
+  /** Limites em coordenadas de máquina (X/Y centrados). */
+  minX: -115,
+  maxX: 115,
+  minY: -135,
+  maxY: 135,
+} as const;
+
+/** Bico e filamento. */
+export const EXTRUSION = {
+  nozzleDiameter: 0.5,
+  extrusionWidth: 0.48,
+  filamentNominal: 1.75,
+  filamentCalibrated: 1.7,
+  /** Fluxo compensado: extrusor calibrado em 1.70 mm precisa empurrar ~6% a mais. */
+  flowCompensation: (1.75 / 1.7) ** 2,
+  /**
+   * Constante de calibração do extrusor para o M108 (RPM): milímetros de filamento
+   * avançados por unidade de velocidade do motor. Derivada de arquivos BFB de
+   * referência gerados pelo CubeItMod para PLA (M108 S ~ 25-50). Ajuste com um
+   * cubo de calibração se o fluxo sair subextrudado/superextrudado.
+   */
+  extruderMmPerRevolution: 2.5,
+} as const;
+
+/** Temperaturas do PLA na CubeX (primeira camada / demais). */
+export const TEMPERATURES = {
+  firstLayerC: 205,
+  otherLayersC: 195,
+} as const;
+
+/** Velocidades em mm/min. */
+export const SPEEDS = {
+  firstLayerPerimeter: 1200,
+  perimeter: 1800,
+  infill: 2400,
+  travel: 4800,
+  /** Primeira camada mais lenta para aderência. */
+  firstLayerInfill: 1500,
+} as const;
+
+export const WALLS = {
+  /** Número de perímetros (paredes) por camada. */
+  count: 2,
+  /** Espessura sólida no topo e na base (mm). */
+  topBottomMm: 0.8,
+} as const;
