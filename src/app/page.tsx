@@ -89,6 +89,7 @@ export default function Home() {
         infillAngleDeg: 45,
         solidTopBottomMm: WALLS.topBottomMm,
         supports: settings.supports,
+        copies: settings.copies,
         bedWidth: CUBEX_BED.width,
         bedDepth: CUBEX_BED.depth,
         bedHeight: CUBEX_BED.height,
@@ -216,7 +217,7 @@ export default function Home() {
                 title="Pré-visualização"
                 hint="Orbitar, aproximar e conferir a escala"
               />
-              <ModelViewer3D stl={stl} />
+              <ModelViewer3D stl={stl} copies={settings.copies} />
             </section>
           </div>
 
@@ -229,6 +230,14 @@ export default function Home() {
               />
               <SliceConfigPanel
                 settings={settings}
+                modelSize={
+                  stl
+                    ? {
+                        width: stl.bounds.max.x - stl.bounds.min.x,
+                        depth: stl.bounds.max.y - stl.bounds.min.y,
+                      }
+                    : null
+                }
                 canConvert={Boolean(stl)}
                 busy={busy}
                 onSettingsChange={handleSettings}

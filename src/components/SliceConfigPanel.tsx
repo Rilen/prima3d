@@ -1,14 +1,19 @@
 "use client";
 
 import {
+  CUBEX_BED,
   PROFILES,
   WALLS,
   EXTRUSION,
   type SliceSettings,
 } from "@/lib/bfb/cubex-profiles";
+import { MAX_COPIES, layoutCopies } from "@/lib/slicer/stl-slicer";
+
+const COPY_PRESETS = [1, 2, 4, 6, 9, 12] as const;
 
 interface SliceConfigPanelProps {
   settings: SliceSettings;
+  modelSize: { width: number; depth: number } | null;
   canConvert: boolean;
   busy: boolean;
   onSettingsChange: (settings: SliceSettings) => void;
@@ -17,6 +22,7 @@ interface SliceConfigPanelProps {
 
 export default function SliceConfigPanel({
   settings,
+  modelSize,
   canConvert,
   busy,
   onSettingsChange,
@@ -24,6 +30,23 @@ export default function SliceConfigPanel({
 }: SliceConfigPanelProps) {
   const active = PROFILES.find((p) => p.id === settings.profileId);
   const supportsOptional = active?.supportsOptional ?? false;
+
+  const arrangement =
+    modelSize && settings.copies > 1
+      ? layoutCopies({
+          copies: settings.copies,
+          width: modelSize.width,
+          depth: modelSize.depth,
+          bedWidth: CUBEX_BED.width,
+          bedDepth: CUBEX_BED.depth,
+        })
+      : null;
+
+  const changeCopies = (value: number) => {
+    const copies = Math.min(MAX_COPIES, Math.max(1, Math.round(value)));
+    if (copies === settings.copies) return;
+    onSettingsChange({ ...settings, copies });
+  };
 
   return (
     <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
@@ -52,6 +75,7 @@ export default function SliceConfigPanel({
                   layerHeight: profile.layerHeight,
                   infillDensity: profile.infillDensity,
                   supports: false,
+                  copies: settings.copies,
                 })
               }
               className={[
@@ -113,6 +137,74 @@ export default function SliceConfigPanel({
             }
           />
         </label>
+      </div>
+
+      <div className="mt-4 rounded-xl bg-slate-50 px-3.5 py-3">
+        <div className="flex items-center justify-between gap-3">
+          <span>
+            <span className="block text-xs font-semibold text-slate-700">
+              Quantidade de cópias
+            </span>
+            <span className="block text-[11px] text-slate-500">
+              Grade automática · 1 a {MAX_COPIES} peças
+            </span>
+          </span>
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              aria-label="Diminuir cópias"
+              onClick={() => changeCopies(settings.copies - 1)}
+              disabled={busy || settings.copies <= 1}
+              className="flex h-7 w-7 items-center justify-center rounded-lg border border-slate-200 bg-white text-sm font-semibold text-slate-600 transition hover:border-slate-300 hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              −
+            </button>
+            <span className="w-6 text-center text-sm font-semibold tabular-nums text-slate-900">
+              {settings.copies}
+            </span>
+            <button
+              type="button"
+              aria-label="Aumentar cópias"
+              onClick={() => changeCopies(settings.copies + 1)}
+              disabled={busy || settings.copies >= MAX_COPIES}
+              className="flex h-7 w-7 items-center justify-center rounded-lg border border-slate-200 bg-white text-sm font-semibold text-slate-600 transition hover:border-slate-300 hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              +
+            </button>
+          </div>
+        </div>
+
+        <div className="mt-2 flex flex-wrap gap-1">
+          {COPY_PRESETS.map((value) => {
+            const selected = settings.copies === value;
+            return (
+              <button
+                key={value}
+                type="button"
+                aria-pressed={selected}
+                disabled={busy}
+                onClick={() => changeCopies(value)}
+                className={[
+                  "min-w-8 rounded-lg border px-2 py-1 text-[11px] font-semibold tabular-nums transition",
+                  selected
+                    ? "border-blue-500 bg-white text-blue-700 ring-1 ring-blue-500/20"
+                    : "border-slate-200 bg-white text-slate-600 hover:border-slate-300 hover:bg-slate-100",
+                  busy ? "cursor-not-allowed opacity-60" : "",
+                ].join(" ")}
+              >
+                {value}
+              </button>
+            );
+          })}
+        </div>
+
+        {settings.copies > 1 && (
+          <p className="mt-2 text-[11px] text-slate-500">
+            {arrangement
+              ? `Grade ${arrangement.cols} × ${arrangement.rows} · ${settings.copies} peças · ${arrangement.totalWidth.toFixed(0)} × ${arrangement.totalDepth.toFixed(0)} mm na mesa`
+              : `${settings.copies} peças em grade automática`}
+          </p>
+        )}
       </div>
 
       <dl className="mt-4 grid grid-cols-2 gap-x-4 gap-y-2 text-xs">

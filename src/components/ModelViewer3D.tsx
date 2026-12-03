@@ -3,14 +3,22 @@
 import { useEffect, useRef, useState } from "react";
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
-import type { ParsedStl } from "@/lib/slicer/stl-slicer";
+import { layoutCopies, type ParsedStl } from "@/lib/slicer/stl-slicer";
 import { CUBEX_BED } from "@/lib/bfb/cubex-profiles";
 
 /**
  * Preview interativo da peça (three.js vanilla + STL geometry + OrbitControls).
  * Mesa 230 x 270 mm desenhada na escala real; STL é Z-up, three.js é Y-up.
+ * Quando há mais de uma cópia, as peças são repetidas na mesma grade usada
+ * pelo fatiador.
  */
-export default function ModelViewer3D({ stl }: { stl: ParsedStl | null }) {
+export default function ModelViewer3D({
+  stl,
+  copies = 1,
+}: {
+  stl: ParsedStl | null;
+  copies?: number;
+}) {
   const mountRef = useRef<HTMLDivElement>(null);
   const [unsupported, setUnsupported] = useState(false);
 
@@ -71,7 +79,7 @@ export default function ModelViewer3D({ stl }: { stl: ParsedStl | null }) {
     const grid = new THREE.LineSegments(gridGeom, gridMat);
     scene.add(grid);
 
-    // --- Peça ---
+    // --- Peça (uma malha por cópia, geometria compartilhada) ---
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute(
       "position",
@@ -92,13 +100,28 @@ export default function ModelViewer3D({ stl }: { stl: ParsedStl | null }) {
       metalness: 0.08,
       flatShading: false,
     });
-    const mesh = new THREE.Mesh(geometry, material);
-    mesh.rotation.x = -Math.PI / 2; // Z-up (STL) -> Y-up (three.js)
-    scene.add(mesh);
 
-    const rotatedBox = new THREE.Box3().setFromObject(mesh);
-    mesh.position.y = -rotatedBox.min.y; // apoia a peça na mesa
-    const modelBox = new THREE.Box3().setFromObject(mesh);
+    const arrangement = layoutCopies({
+      copies,
+      width: stl.bounds.max.x - stl.bounds.min.x,
+      depth: stl.bounds.max.y - stl.bounds.min.y,
+      bedWidth: CUBEX_BED.width,
+      bedDepth: CUBEX_BED.depth,
+    });
+
+    const meshes: THREE.Mesh[] = [];
+    for (const offset of arrangement.offsets) {
+      const mesh = new THREE.Mesh(geometry, material);
+      mesh.rotation.x = -Math.PI / 2; // Z-up (STL) -> Y-up (three.js)
+      const rotatedBox = new THREE.Box3().setFromObject(mesh);
+      // Mesa centrada na origem: X do STL -> X; Y do STL -> -Z.
+      mesh.position.set(offset.x, -rotatedBox.min.y, -offset.y);
+      scene.add(mesh);
+      meshes.push(mesh);
+    }
+
+    const modelBox = new THREE.Box3();
+    for (const mesh of meshes) modelBox.expandByObject(mesh);
     const modelSize = modelBox.getSize(new THREE.Vector3());
 
     // --- Luzes ---
@@ -156,6 +179,7 @@ export default function ModelViewer3D({ stl }: { stl: ParsedStl | null }) {
       cancelAnimationFrame(raf);
       observer.disconnect();
       controls.dispose();
+      for (const mesh of meshes) scene.remove(mesh);
       geometry.dispose();
       material.dispose();
       bedGeom.dispose();
@@ -167,7 +191,7 @@ export default function ModelViewer3D({ stl }: { stl: ParsedStl | null }) {
         mount.removeChild(renderer.domElement);
       }
     };
-  }, [stl]);
+  }, [stl, copies]);
 
   return (
     <div className="relative h-[380px] w-full overflow-hidden rounded-2xl border border-slate-200 bg-slate-50">
@@ -210,6 +234,7 @@ export default function ModelViewer3D({ stl }: { stl: ParsedStl | null }) {
       {stl && (
         <div className="pointer-events-none absolute bottom-3 left-3 rounded-lg bg-white/90 px-2.5 py-1.5 text-[11px] font-medium text-slate-500 shadow-sm ring-1 ring-slate-200">
           Mesa {CUBEX_BED.width} × {CUBEX_BED.depth} mm · escala real
+          {copies > 1 && ` · ${copies} cópias`}
         </div>
       )}
     </div>

@@ -29,6 +29,8 @@ export interface SliceSettings {
   layerHeight: number;
   infillDensity: number;
   supports: boolean;
+  /** Cópias na mesma impressão (1..12). */
+  copies: number;
 }
 
 export const PROFILES: readonly CubeXProfile[] = [
@@ -74,6 +76,7 @@ export function settingsFromProfile(id: ProfileId): SliceSettings {
     layerHeight: profile.layerHeight,
     infillDensity: profile.infillDensity,
     supports: profile.supports,
+    copies: 1,
   };
 }
 

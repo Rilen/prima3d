@@ -61,6 +61,10 @@ export interface SliceOptions {
   solidTopBottomMm?: number;
   /** Gera suporte sob saliências quando true. */
   supports?: boolean;
+  /** Quantidade de cópias na mesa (inteiro 1..12). Padrão: 1. */
+  copies?: number;
+  /** Folga entre as caixas delimitadoras das cópias (mm). Padrão: 6 mm. */
+  copySpacingMm?: number;
   bedWidth: number;
   bedDepth: number;
   bedHeight: number;
@@ -75,6 +79,124 @@ export interface SliceModelInfo {
   overflowX: number;
   overflowY: number;
   overflowZ: number;
+}
+
+/** Limite de cópias por impressão (volume útil da CubeX). */
+export const MAX_COPIES = 12;
+
+/** Folga padrão entre peças vizinhas na grade (mm). */
+export const DEFAULT_COPY_SPACING_MM = 6;
+
+export interface CopyArrangement {
+  copies: number;
+  cols: number;
+  rows: number;
+  spacingMm: number;
+  /** Largura/profundidade totais do arranjo, incluindo as folgas (mm). */
+  totalWidth: number;
+  totalDepth: number;
+  /** Centro de cada cópia em coordenadas de máquina (mesa centrada). */
+  offsets: Vec2[];
+}
+
+export function clampCopies(value: number | undefined): number {
+  if (!value || !Number.isFinite(value)) return 1;
+  return Math.min(MAX_COPIES, Math.max(1, Math.floor(value)));
+}
+
+interface CopyGrid {
+  cols: number;
+  rows: number;
+  totalWidth: number;
+  totalDepth: number;
+}
+
+/**
+ * Escolhe uma grade equilibrada (cols x rows) para `copies` peças.
+ * Prioriza caber na mesa; entre as opções, prefere menos espaços vazios e a
+ * proporção mais próxima da mesa da CubeX.
+ */
+function chooseCopyGrid(
+  copies: number,
+  width: number,
+  depth: number,
+  spacing: number,
+  bedWidth: number,
+  bedDepth: number,
+): CopyGrid {
+  const bedRatio = bedWidth / Math.max(bedDepth, 1e-9);
+  let best: CopyGrid | null = null;
+  let bestScore: number[] = [];
+
+  for (let cols = 1; cols <= copies; cols++) {
+    const rows = Math.ceil(copies / cols);
+    const totalWidth = cols * width + (cols - 1) * spacing;
+    const totalDepth = rows * depth + (rows - 1) * spacing;
+    const overflow =
+      Math.max(0, totalWidth - bedWidth) +
+      Math.max(0, totalDepth - bedDepth);
+    const unused = cols * rows - copies;
+    const aspect = Math.abs(totalWidth / Math.max(totalDepth, 1e-9) - bedRatio);
+    const score = [overflow > 0 ? 1 : 0, overflow, unused, aspect];
+
+    let better = !best;
+    for (let i = 0; !better && i < score.length; i++) {
+      if (score[i] < bestScore[i] - 1e-9) better = true;
+      else if (score[i] > bestScore[i] + 1e-9) break;
+    }
+    if (better) {
+      best = { cols, rows, totalWidth, totalDepth };
+      bestScore = score;
+    }
+  }
+
+  return best!;
+}
+
+/**
+ * Distribui as cópias em grade, centralizada na origem da mesa.
+ * Peças são posicionadas linha por linha até completar `copies`.
+ */
+export function layoutCopies(params: {
+  copies: number;
+  width: number;
+  depth: number;
+  spacingMm?: number;
+  bedWidth: number;
+  bedDepth: number;
+}): CopyArrangement {
+  const copies = clampCopies(params.copies);
+  const spacing = Math.max(0, params.spacingMm ?? DEFAULT_COPY_SPACING_MM);
+  const width = Math.max(0, params.width);
+  const depth = Math.max(0, params.depth);
+  const grid = chooseCopyGrid(
+    copies,
+    width,
+    depth,
+    spacing,
+    params.bedWidth,
+    params.bedDepth,
+  );
+
+  const offsets: Vec2[] = [];
+  for (let i = 0; i < copies; i++) {
+    const col = i % grid.cols;
+    const row = Math.floor(i / grid.cols);
+    offsets.push({
+      x: -grid.totalWidth / 2 + width / 2 + col * (width + spacing),
+      y: -grid.totalDepth / 2 + depth / 2 + row * (depth + spacing),
+    });
+  }
+
+  return {
+    copies,
+    cols: grid.cols,
+    rows: grid.rows,
+    spacingMm: spacing,
+    totalWidth: grid.totalWidth,
+    totalDepth: grid.totalDepth,
+    offsets,
+  };
 }
 
 export interface SliceStats {
@@ -794,6 +916,15 @@ export function sliceModel(stl: ParsedStl, opts: SliceOptions): SlicePlan {
   const cx = (b.min.x + b.max.x) / 2;
   const cy = (b.min.y + b.max.y) / 2;
 
+  const arrangement = layoutCopies({
+    copies: opts.copies ?? 1,
+    width: modelWidth,
+    depth: modelDepth,
+    spacingMm: opts.copySpacingMm,
+    bedWidth: opts.bedWidth,
+    bedDepth: opts.bedDepth,
+  });
+
   const levelCount = Math.max(1, Math.ceil(modelHeight / layerHeight - 1e-9));
 
   // Buckets de triângulos por camada: evita varrer a malha inteira por plano.
@@ -820,16 +951,28 @@ export function sliceModel(stl: ParsedStl, opts: SliceOptions): SlicePlan {
 
   // --- Passo 1: contornos de todas as camadas ---
   const layerContours: Contour[][] = [];
-  let contourCount = 0;
   for (let level = 0; level < levelCount; level++) {
     // Plano no meio da camada; bico imprime em (level + 1) * altura.
     const sliceZ = b.min.z + (level + 0.5) * layerHeight;
     const contours = normalizeOrientation(
       chainSegments(slicePlane(positions, buckets[level], sliceZ)),
     );
-    contourCount += contours.length;
     layerContours.push(contours);
   }
+
+  // --- Passo 1b: cópias na grade, já em coordenadas de máquina ---
+  const machineContours: Contour[][] = layerContours.map((contours) =>
+    arrangement.offsets.flatMap((offset) =>
+      contours.map((poly) =>
+        poly.map((p) => ({
+          x: p.x - cx + offset.x,
+          y: p.y - cy + offset.y,
+        })),
+      ),
+    ),
+  );
+  let contourCount = 0;
+  for (const contours of machineContours) contourCount += contours.length;
 
   // --- Passo 2: suportes (opcional) ---
   const supportPaths: Segment2[][] = Array.from(
@@ -838,8 +981,20 @@ export function sliceModel(stl: ParsedStl, opts: SliceOptions): SlicePlan {
   );
   let supportSegmentCount = 0;
   if (opts.supports) {
-    const grid = makeGrid(b, 1, 2);
-    const masks = layerContours.map((c) => rasterizeContours(c, grid));
+    const arrangementBounds: Bounds3 = {
+      min: {
+        x: -arrangement.totalWidth / 2,
+        y: -arrangement.totalDepth / 2,
+        z: b.min.z,
+      },
+      max: {
+        x: arrangement.totalWidth / 2,
+        y: arrangement.totalDepth / 2,
+        z: b.max.z,
+      },
+    };
+    const grid = makeGrid(arrangementBounds, 1, 2);
+    const masks = machineContours.map((c) => rasterizeContours(c, grid));
     const supportMasks = computeSupportMasks(masks);
     for (let level = 0; level < levelCount; level++) {
       supportPaths[level] = supportSegments(supportMasks[level], grid, 3);
@@ -861,10 +1016,10 @@ export function sliceModel(stl: ParsedStl, opts: SliceOptions): SlicePlan {
   for (let level = 0; level < levelCount; level++) {
     const z = b.min.z + (level + 1) * layerHeight;
     const isFirst = level === 0;
-    const contours = layerContours[level];
+    const contours = machineContours[level];
 
-    // Coordenadas de máquina: origem no centro da mesa.
-    const toMachine = (p: Vec2): Vec2 => ({ x: p.x - cx, y: p.y - cy });
+    // Contornos já estão em coordenadas de máquina (mesa centrada).
+    const toMachine = (p: Vec2): Vec2 => p;
 
     const moves: SliceMove[] = [];
     const addTravel = (p: Vec2, feed: number) => {
@@ -943,15 +1098,15 @@ export function sliceModel(stl: ParsedStl, opts: SliceOptions): SlicePlan {
     if (moves.length > 0) layers.push({ index: level, z, moves });
   }
 
-  const overflowX = Math.max(0, modelWidth - opts.bedWidth);
-  const overflowY = Math.max(0, modelDepth - opts.bedDepth);
+  const overflowX = Math.max(0, arrangement.totalWidth - opts.bedWidth);
+  const overflowY = Math.max(0, arrangement.totalDepth - opts.bedDepth);
   const overflowZ = Math.max(0, modelHeight - opts.bedHeight);
 
   return {
     layers,
     model: {
-      width: modelWidth,
-      depth: modelDepth,
+      width: arrangement.totalWidth,
+      depth: arrangement.totalDepth,
       height: modelHeight,
       fitsBed: overflowX === 0 && overflowY === 0 && overflowZ === 0,
       overflowX,

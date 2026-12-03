@@ -344,6 +344,75 @@ describe("sliceModel — geração de suporte", () => {
   });
 });
 
+describe("sliceModel — múltiplas cópias na mesa", () => {
+  const single = cubePlan();
+  const quadruple = cubePlan({ copies: 4 });
+
+  it("organiza 4 cópias de 20x20 mm em grade 2x2 com 6 mm de folga", () => {
+    expect(quadruple.stats.layerCount).toBe(50);
+    expect(quadruple.model).toMatchObject({
+      width: 46,
+      depth: 46,
+      height: 10,
+      fitsBed: true,
+      overflowX: 0,
+      overflowY: 0,
+      overflowZ: 0,
+    });
+  });
+
+  it("gera 4 contornos por camada e 4x a extrusão de uma peça", () => {
+    expect(quadruple.stats.contourCount).toBe(single.stats.contourCount * 4);
+    expect(quadruple.stats.contourCount / quadruple.stats.layerCount).toBe(4);
+    // A varredura do preenchimento percorre o arranjo inteiro, então a fase
+    // das linhas difere por cópia: a extrusão é proporcional, não idêntica.
+    const extrusionRatio =
+      quadruple.stats.extrusionMm / single.stats.extrusionMm;
+    const filamentRatio =
+      quadruple.stats.filamentMeters / single.stats.filamentMeters;
+    expect(extrusionRatio).toBeGreaterThan(3.95);
+    expect(extrusionRatio).toBeLessThan(4.05);
+    expect(filamentRatio).toBeGreaterThan(3.95);
+    expect(filamentRatio).toBeLessThan(4.05);
+    // 2 perímetros por cópia.
+    expect(extractLoops(quadruple.layers[25])).toHaveLength(8);
+  });
+
+  it("centraliza o arranjo na origem da mesa", () => {
+    let minX = Infinity;
+    let maxX = -Infinity;
+    let minY = Infinity;
+    let maxY = -Infinity;
+    for (const layer of quadruple.layers) {
+      for (const move of layer.moves) {
+        minX = Math.min(minX, move.x);
+        maxX = Math.max(maxX, move.x);
+        minY = Math.min(minY, move.y);
+        maxY = Math.max(maxY, move.y);
+      }
+    }
+    expect(Math.abs(minX + maxX)).toBeLessThan(1e-3);
+    expect(Math.abs(minY + maxY)).toBeLessThan(1e-3);
+    expect(maxX).toBeLessThanOrEqual(23.5);
+    expect(maxY).toBeLessThanOrEqual(23.5);
+  });
+
+  it("sinaliza excesso em X com 12 cópias de uma peça larga", () => {
+    const stl = parseStl(
+      buildBinaryStl(boxTriangles({ min: [0, 0, 0], max: [120, 60, 10] })),
+    );
+    const plan = sliceModel(
+      stl,
+      baseOptions({ layerHeight: 5, copies: 12 }),
+    );
+
+    expect(plan.model.fitsBed).toBe(false);
+    expect(plan.model.overflowX).toBeGreaterThan(0);
+    expect(plan.model.width).toBeGreaterThan(BED.bedWidth);
+    expect(plan.stats.contourCount / plan.stats.layerCount).toBe(12);
+  });
+});
+
 describe("sliceModel — detecção de excesso de volume", () => {
   it("sinaliza peça maior que a mesa em X", () => {
     const stl = parseStl(
