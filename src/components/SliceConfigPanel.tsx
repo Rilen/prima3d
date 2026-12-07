@@ -19,6 +19,7 @@ interface SliceConfigPanelProps {
   canConvert: boolean;
   busy: boolean;
   onSettingsChange: (settings: SliceSettings) => void;
+  onSelectMaterial: (materialId: MaterialId) => void;
   onConvert: () => void;
 }
 
@@ -28,6 +29,7 @@ export default function SliceConfigPanel({
   canConvert,
   busy,
   onSettingsChange,
+  onSelectMaterial,
   onConvert,
 }: SliceConfigPanelProps) {
   const active = PROFILES.find((p) => p.id === settings.profileId);
@@ -124,14 +126,7 @@ export default function SliceConfigPanel({
                 role="radio"
                 aria-checked={selected}
                 disabled={busy}
-                onClick={() =>
-                  onSettingsChange({
-                    ...settings,
-                    materialId: material.id,
-                    firstLayerTempC: material.firstLayerTempC,
-                    otherLayerTempC: material.otherLayerTempC,
-                  })
-                }
+                onClick={() => onSelectMaterial(material.id)}
                 className={[
                   "flex w-full items-start gap-3 rounded-xl border px-3.5 py-3 text-left transition",
                   selected

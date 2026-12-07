@@ -97,8 +97,8 @@ export const CUBEX_MATERIALS: readonly MaterialProfile[] = [
   {
     id: "petg",
     label: "PETG 1,75 mm",
-    firstLayerTempC: 255,
-    otherLayerTempC: 250,
+    firstLayerTempC: 245,
+    otherLayerTempC: 240,
   },
 ] as const;
 
@@ -111,9 +111,9 @@ export function getMaterial(id: MaterialId): MaterialProfile {
   return material;
 }
 
-export function settingsFromProfile(id: ProfileId): SliceSettings {
+export function settingsFromProfile(id: ProfileId, materialId: MaterialId = "pla"): SliceSettings {
   const profile = getProfile(id);
-  const material = getMaterial("pla");
+  const material = getMaterial(materialId);
   return {
     profileId: profile.id,
     layerHeight: profile.layerHeight,

@@ -20,10 +20,12 @@ import {
 } from "@/lib/bfb/cubex-postprocessor";
 import {
   CUBEX_BED,
+  CUBEX_MATERIALS,
   EXTRUSION,
   WALLS,
   settingsFromProfile,
   type SliceSettings,
+  type MaterialId,
 } from "@/lib/bfb/cubex-profiles";
 
 export default function Home() {
@@ -67,6 +69,24 @@ export default function Home() {
     setState("idle");
     setError(null);
   }, []);
+
+  const handleSelectMaterial = useCallback(
+    (materialId: MaterialId) => {
+      const material = CUBEX_MATERIALS.find((m) => m.id === materialId);
+      if (!material) return;
+      setSettings((prev) => ({
+        ...prev,
+        materialId: material.id,
+        firstLayerTempC: material.firstLayerTempC,
+        otherLayerTempC: material.otherLayerTempC,
+      }));
+      setBfb(null);
+      setPlan(null);
+      setState("idle");
+      setError(null);
+    },
+    [],
+  );
 
   const handleConvert = useCallback(async () => {
     if (!stl) return;
@@ -240,6 +260,7 @@ export default function Home() {
                 canConvert={Boolean(stl)}
                 busy={busy}
                 onSettingsChange={handleSettings}
+                onSelectMaterial={handleSelectMaterial}
                 onConvert={handleConvert}
               />
             </div>
