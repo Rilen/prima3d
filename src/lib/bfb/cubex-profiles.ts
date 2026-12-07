@@ -10,6 +10,8 @@
 
 export type ProfileId = "rapido" | "padrao" | "alta-definicao";
 
+export type MaterialId = "pla" | "petg";
+
 export interface CubeXProfile {
   id: ProfileId;
   label: string;
@@ -24,6 +26,15 @@ export interface CubeXProfile {
   supportsOptional: boolean;
 }
 
+export interface MaterialProfile {
+  id: MaterialId;
+  label: string;
+  /** Temperatura do bico na 1.ª camada (°C). */
+  firstLayerTempC: number;
+  /** Temperatura do bico nas demais camadas (°C). */
+  otherLayerTempC: number;
+}
+
 export interface SliceSettings {
   profileId: ProfileId;
   layerHeight: number;
@@ -31,6 +42,12 @@ export interface SliceSettings {
   supports: boolean;
   /** Cópias na mesma impressão (1..12). */
   copies: number;
+  /** Material do filamento (afeta temperaturas do bico). */
+  materialId: MaterialId;
+  /** Temperatura da 1.ª camada (°C), preenchida pelo material ativo. */
+  firstLayerTempC: number;
+  /** Temperatura das demais camadas (°C), preenchida pelo material ativo. */
+  otherLayerTempC: number;
 }
 
 export const PROFILES: readonly CubeXProfile[] = [
@@ -69,14 +86,43 @@ export function getProfile(id: ProfileId): CubeXProfile {
   return profile;
 }
 
+/** Materiais de filamento suportados pela CubeX (temperaturas do bico). */
+export const CUBEX_MATERIALS: readonly MaterialProfile[] = [
+  {
+    id: "pla",
+    label: "PLA 1,75 mm",
+    firstLayerTempC: 205,
+    otherLayerTempC: 195,
+  },
+  {
+    id: "petg",
+    label: "PETG 1,75 mm",
+    firstLayerTempC: 255,
+    otherLayerTempC: 250,
+  },
+] as const;
+
+/** Lista ordenada de materiais para o seletor de UI. */
+export const MATERIAL_LIST: readonly MaterialProfile[] = CUBEX_MATERIALS;
+
+export function getMaterial(id: MaterialId): MaterialProfile {
+  const material = CUBEX_MATERIALS.find((m) => m.id === id);
+  if (!material) throw new Error(`Material desconhecido: ${id}`);
+  return material;
+}
+
 export function settingsFromProfile(id: ProfileId): SliceSettings {
   const profile = getProfile(id);
+  const material = getMaterial("pla");
   return {
     profileId: profile.id,
     layerHeight: profile.layerHeight,
     infillDensity: profile.infillDensity,
     supports: profile.supports,
     copies: 1,
+    materialId: material.id,
+    firstLayerTempC: material.firstLayerTempC,
+    otherLayerTempC: material.otherLayerTempC,
   };
 }
 

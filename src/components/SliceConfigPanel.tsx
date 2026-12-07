@@ -2,10 +2,12 @@
 
 import {
   CUBEX_BED,
+  CUBEX_MATERIALS,
   PROFILES,
   WALLS,
   EXTRUSION,
   type SliceSettings,
+  type MaterialId,
 } from "@/lib/bfb/cubex-profiles";
 import { MAX_COPIES, layoutCopies } from "@/lib/slicer/stl-slicer";
 
@@ -71,6 +73,7 @@ export default function SliceConfigPanel({
               disabled={busy}
               onClick={() =>
                 onSettingsChange({
+                  ...settings,
                   profileId: profile.id,
                   layerHeight: profile.layerHeight,
                   infillDensity: profile.infillDensity,
@@ -108,6 +111,58 @@ export default function SliceConfigPanel({
             </button>
           );
         })}
+      </div>
+
+      <div className="mt-4 rounded-xl bg-slate-50 px-3.5 py-3">
+        <div className="space-y-2" role="radiogroup" aria-label="Material do filamento">
+          {CUBEX_MATERIALS.map((material) => {
+            const selected = settings.materialId === material.id;
+            return (
+              <button
+                key={material.id}
+                type="button"
+                role="radio"
+                aria-checked={selected}
+                disabled={busy}
+                onClick={() =>
+                  onSettingsChange({
+                    ...settings,
+                    materialId: material.id,
+                    firstLayerTempC: material.firstLayerTempC,
+                    otherLayerTempC: material.otherLayerTempC,
+                  })
+                }
+                className={[
+                  "flex w-full items-start gap-3 rounded-xl border px-3.5 py-3 text-left transition",
+                  selected
+                    ? "border-blue-500 bg-blue-50/60 ring-1 ring-blue-500/20"
+                    : "border-slate-200 bg-white hover:border-slate-300 hover:bg-slate-50",
+                  busy ? "cursor-not-allowed opacity-60" : "",
+                ].join(" ")}
+              >
+                <span
+                  className={[
+                    "mt-1 flex h-4 w-4 shrink-0 items-center justify-center rounded-full border",
+                    selected ? "border-blue-600" : "border-slate-300",
+                  ].join(" ")}
+                  aria-hidden="true"
+                >
+                  {selected && (
+                    <span className="h-2 w-2 rounded-full bg-blue-600" />
+                  )}
+                </span>
+                <span className="min-w-0">
+                  <span className="block text-sm font-medium text-slate-900">
+                    {material.label}
+                  </span>
+                  <span className="mt-0.5 block text-xs leading-relaxed text-slate-500">
+                    1.ª camada {material.firstLayerTempC} °C · demais {material.otherLayerTempC} °C
+                  </span>
+                </span>
+              </button>
+            );
+          })}
+        </div>
       </div>
 
       <div className="mt-4 rounded-xl bg-slate-50 px-3.5 py-3">

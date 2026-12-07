@@ -5,7 +5,14 @@ import {
   postProcessToBfb,
   sanitizeBfbFileName,
 } from "@/lib/bfb/cubex-postprocessor";
-import { CUBEX_BED, EXTRUSION, TEMPERATURES, WALLS } from "@/lib/bfb/cubex-profiles";
+import {
+  CUBEX_BED,
+  EXTRUSION,
+  TEMPERATURES,
+  WALLS,
+  CUBEX_MATERIALS,
+  type MaterialId,
+} from "@/lib/bfb/cubex-profiles";
 import { boxTriangles, buildBinaryStl } from "./helpers/stl-fixtures";
 
 function buildDocument() {
@@ -144,6 +151,103 @@ describe("postProcessToBfb — temperatura e extrusão", () => {
     expect(safeZ).toBeGreaterThanOrEqual(topZ + 30 - 1e-6);
     expect(safeZ).toBeLessThanOrEqual(CUBEX_BED.height);
     expect(doc.stats.maxZ).toBeCloseTo(10, 3);
+  });
+});
+
+function buildWithMaterial(materialId: MaterialId) {
+  const material = CUBEX_MATERIALS.find((m) => m.id === materialId)!;
+  const stl = parseStl(
+    buildBinaryStl(boxTriangles({ min: [0, 0, 0], max: [20, 20, 10] })),
+  );
+  const plan = sliceModel(stl, {
+    layerHeight: 0.2,
+    infillDensity: 0.2,
+    wallCount: WALLS.count,
+    extrusionWidth: EXTRUSION.extrusionWidth,
+    infillAngleDeg: 45,
+    solidTopBottomMm: WALLS.topBottomMm,
+    supports: false,
+    bedWidth: CUBEX_BED.width,
+    bedDepth: CUBEX_BED.depth,
+    bedHeight: CUBEX_BED.height,
+  });
+  const doc = postProcessToBfb(plan, {
+    layerHeight: 0.2,
+    extrusionWidth: EXTRUSION.extrusionWidth,
+    firstLayerTempC: material.firstLayerTempC,
+    otherLayerTempC: material.otherLayerTempC,
+    bedHeight: CUBEX_BED.height,
+  });
+  return { plan, doc, material, lines: doc.content.split("\r\n") };
+}
+
+describe("postProcessToBfb — temperaturas por material (PLA / PETG)", () => {
+  const materials: MaterialId[] = ["pla", "petg"];
+
+  for (const materialId of materials) {
+    const material = CUBEX_MATERIALS.find((m) => m.id === materialId)!;
+    const { doc, lines } = buildWithMaterial(materialId);
+    const temps = lines.filter((l) => l.startsWith("M104 S"));
+
+    it(`${material.label}: aquece a ${material.firstLayerTempC} °C na 1.ª camada e ${material.otherLayerTempC} °C nas demais`, () => {
+      expect(temps[0]).toBe(`M104 S${material.firstLayerTempC}`);
+      expect(lines).toContain(`M109 S${material.firstLayerTempC}`);
+      expect(temps[1]).toBe(`M104 S${material.otherLayerTempC}`);
+    });
+
+    it(`${material.label}: não contém tags de cartucho ou DRM`, () => {
+      expect(doc.content).not.toMatch(/\^MaterialCode/i);
+      expect(doc.content).not.toMatch(/\^DRM/i);
+      expect(doc.content).not.toMatch(/\^Cartridge/i);
+    });
+
+    it(`${material.label}: começa com ^Firmware:v1.07 e usa CRLF sem BOM`, () => {
+      expect(lines[0]).toBe("^Firmware:v1.07");
+      expect(doc.content.startsWith("^Firmware:v1.07\r\n")).toBe(true);
+      expect(Array.from(doc.bytes.slice(0, 3))).not.toEqual([0xef, 0xbb, 0xbf]);
+      expect(doc.content).toMatch(/^[\x20-\x7E\r\n]+$/);
+      expect(doc.content.replace(/\r\n/g, "")).not.toMatch(/[\r\n]/);
+      expect(doc.content.endsWith("\r\n")).toBe(true);
+    });
+
+    it(`${material.label}: emite M108 S<rpm> antes de cada M101 e M103 antes de deslocamentos`, () => {
+      const starts = lines
+        .map((line, index) => ({ line, index }))
+        .filter(({ line }) => line.startsWith("M101"));
+      expect(starts.length).toBeGreaterThan(0);
+      for (const { index } of starts) {
+        expect(lines[index - 1]).toMatch(/^M108 S\d+(\.\d+)?$/);
+      }
+      const m103BeforeMoves = lines.filter(
+        (l, i) => l === "M103" && lines[i + 1]?.startsWith("G1"),
+      );
+      expect(m103BeforeMoves.length).toBeGreaterThan(0);
+    });
+
+    it(`${material.label}: finaliza com M104 S0, M103, Z seguro e retorno X0 Y0`, () => {
+      expect(temps[temps.length - 1]).toBe("M104 S0");
+      const lastM103 = lines.lastIndexOf("M103");
+      expect(lastM103).toBe(lines.length - 2);
+      const moves = lines.filter((line) => line.startsWith("G1 "));
+      const park = moves[moves.length - 1];
+      expect(park).toMatch(/^G1 X0 Y0 Z\d+(\.\d+)? F4800$/);
+    });
+  }
+
+  it("PLA: 205 °C / 195 °C", () => {
+    const { lines } = buildWithMaterial("pla");
+    const temps = lines.filter((l) => l.startsWith("M104 S"));
+    expect(temps[0]).toBe("M104 S205");
+    expect(temps[1]).toBe("M104 S195");
+    expect(temps[temps.length - 1]).toBe("M104 S0");
+  });
+
+  it("PETG: 255 °C / 250 °C", () => {
+    const { lines } = buildWithMaterial("petg");
+    const temps = lines.filter((l) => l.startsWith("M104 S"));
+    expect(temps[0]).toBe("M104 S255");
+    expect(temps[1]).toBe("M104 S250");
+    expect(temps[temps.length - 1]).toBe("M104 S0");
   });
 });
 

@@ -21,7 +21,6 @@ import {
 import {
   CUBEX_BED,
   EXTRUSION,
-  TEMPERATURES,
   WALLS,
   settingsFromProfile,
   type SliceSettings,
@@ -98,8 +97,8 @@ export default function Home() {
       const doc = postProcessToBfb(sliced, {
         layerHeight: settings.layerHeight,
         extrusionWidth: EXTRUSION.extrusionWidth,
-        firstLayerTempC: TEMPERATURES.firstLayerC,
-        otherLayerTempC: TEMPERATURES.otherLayersC,
+        firstLayerTempC: settings.firstLayerTempC,
+        otherLayerTempC: settings.otherLayerTempC,
         bedHeight: CUBEX_BED.height,
       });
 
@@ -265,8 +264,8 @@ export default function Home() {
                   (extrusor calibrado em {EXTRUSION.filamentCalibrated} mm).
                 </li>
                 <li>
-                  · Temperaturas: {TEMPERATURES.firstLayerC} °C na 1ª camada,{" "}
-                  {TEMPERATURES.otherLayersC} °C nas demais.
+                  · Temperaturas: {settings.firstLayerTempC} °C na 1ª camada,{" "}
+                  {settings.otherLayerTempC} °C nas demais.
                 </li>
               </ul>
             </div>
