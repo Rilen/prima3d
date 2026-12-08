@@ -8,7 +8,7 @@
  *  - Mesa: sem aquecimento ativo; adesivo líquido.
  */
 
-export type ProfileId = "rapido" | "padrao" | "alta-definicao";
+export type ProfileId = "fast" | "standard" | "fine";
 
 export type MaterialId = "pla" | "petg";
 
@@ -24,6 +24,8 @@ export interface CubeXProfile {
   supports: boolean;
   /** Permite o usuário alternar suporte? */
   supportsOptional: boolean;
+  /** Velocidade de deslocamento sem extrusão (mm/min). */
+  travelSpeedMmPerMin: number;
 }
 
 export interface MaterialProfile {
@@ -42,6 +44,8 @@ export interface SliceSettings {
   supports: boolean;
   /** Cópias na mesma impressão (1..12). */
   copies: number;
+  /** Velocidade de deslocamento sem extrusão (mm/min). */
+  travelSpeedMmPerMin: number;
   /** Material do filamento (afeta temperaturas do bico). */
   materialId: MaterialId;
   /** Temperatura da 1.ª camada (°C), preenchida pelo material ativo. */
@@ -50,38 +54,41 @@ export interface SliceSettings {
   otherLayerTempC: number;
 }
 
-export const PROFILES: readonly CubeXProfile[] = [
+export const PRINT_PROFILES: readonly CubeXProfile[] = [
   {
-    id: "rapido",
+    id: "fast",
     label: "PLA Rápido / Rascunho",
     description: "Camada 0,25 mm · 15% de preenchimento · sem suporte",
     layerHeight: 0.25,
     infillDensity: 0.15,
     supports: false,
     supportsOptional: false,
+    travelSpeedMmPerMin: 3000,
   },
   {
-    id: "padrao",
+    id: "standard",
     label: "PLA Padrão (Recomendado CNEC)",
     description: "Camada 0,20 mm · 20% de preenchimento · suporte opcional",
     layerHeight: 0.2,
     infillDensity: 0.2,
     supports: false,
     supportsOptional: true,
+    travelSpeedMmPerMin: 3000,
   },
   {
-    id: "alta-definicao",
+    id: "fine",
     label: "PLA Alta Definição",
     description: "Camada 0,15 mm · 25% de preenchimento · suporte opcional",
     layerHeight: 0.15,
     infillDensity: 0.25,
     supports: false,
     supportsOptional: true,
+    travelSpeedMmPerMin: 3000,
   },
 ] as const;
 
 export function getProfile(id: ProfileId): CubeXProfile {
-  const profile = PROFILES.find((p) => p.id === id);
+  const profile = PRINT_PROFILES.find((p) => p.id === id);
   if (!profile) throw new Error(`Perfil desconhecido: ${id}`);
   return profile;
 }
@@ -120,6 +127,7 @@ export function settingsFromProfile(id: ProfileId, materialId: MaterialId = "pla
     infillDensity: profile.infillDensity,
     supports: profile.supports,
     copies: 1,
+    travelSpeedMmPerMin: profile.travelSpeedMmPerMin,
     materialId: material.id,
     firstLayerTempC: material.firstLayerTempC,
     otherLayerTempC: material.otherLayerTempC,
@@ -166,7 +174,7 @@ export const SPEEDS = {
   firstLayerPerimeter: 1200,
   perimeter: 1800,
   infill: 2400,
-  travel: 4800,
+  travel: 3000,
   /** Primeira camada mais lenta para aderência. */
   firstLayerInfill: 1500,
 } as const;

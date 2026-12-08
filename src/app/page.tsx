@@ -32,7 +32,7 @@ export default function Home() {
   const [stl, setStl] = useState<ParsedStl | null>(null);
   const [fileName, setFileName] = useState<string | null>(null);
   const [settings, setSettings] = useState<SliceSettings>(() =>
-    settingsFromProfile("padrao"),
+    settingsFromProfile("standard"),
   );
   const [state, setState] = useState<ConversionState>("idle");
   const [plan, setPlan] = useState<SlicePlan | null>(null);
@@ -109,6 +109,7 @@ export default function Home() {
         solidTopBottomMm: WALLS.topBottomMm,
         supports: settings.supports,
         copies: settings.copies,
+        travelSpeedMmPerMin: settings.travelSpeedMmPerMin,
         bedWidth: CUBEX_BED.width,
         bedDepth: CUBEX_BED.depth,
         bedHeight: CUBEX_BED.height,

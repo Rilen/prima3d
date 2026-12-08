@@ -3,7 +3,7 @@
 import {
   CUBEX_BED,
   CUBEX_MATERIALS,
-  PROFILES,
+  PRINT_PROFILES,
   WALLS,
   EXTRUSION,
   type SliceSettings,
@@ -32,7 +32,7 @@ export default function SliceConfigPanel({
   onSelectMaterial,
   onConvert,
 }: SliceConfigPanelProps) {
-  const active = PROFILES.find((p) => p.id === settings.profileId);
+  const active = PRINT_PROFILES.find((p) => p.id === settings.profileId);
   const supportsOptional = active?.supportsOptional ?? false;
 
   const arrangement =
@@ -64,7 +64,7 @@ export default function SliceConfigPanel({
       </div>
 
       <div className="space-y-2" role="radiogroup" aria-label="Perfil de impressão">
-        {PROFILES.map((profile) => {
+        {PRINT_PROFILES.map((profile) => {
           const selected = profile.id === settings.profileId;
           return (
             <button

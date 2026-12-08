@@ -167,6 +167,7 @@ function buildWithMaterial(materialId: MaterialId) {
     infillAngleDeg: 45,
     solidTopBottomMm: WALLS.topBottomMm,
     supports: false,
+    travelSpeedMmPerMin: 3000,
     bedWidth: CUBEX_BED.width,
     bedDepth: CUBEX_BED.depth,
     bedHeight: CUBEX_BED.height,
@@ -222,6 +223,11 @@ describe("postProcessToBfb — temperaturas por material (PLA / PETG)", () => {
         (l, i) => l === "M103" && lines[i + 1]?.startsWith("G1"),
       );
       expect(m103BeforeMoves.length).toBeGreaterThan(0);
+    });
+
+    it(`${material.label}: emite deslocamentos sem extrusão (travel) a F3000`, () => {
+      const travelMoves = lines.filter((l) => /^G1 /.test(l) && l.includes(" F3000"));
+      expect(travelMoves.length).toBeGreaterThan(0);
     });
 
     it(`${material.label}: finaliza com M104 S0, M103, Z seguro e retorno X0 Y0`, () => {

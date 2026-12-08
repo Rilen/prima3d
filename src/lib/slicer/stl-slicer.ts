@@ -65,6 +65,8 @@ export interface SliceOptions {
   copies?: number;
   /** Folga entre as caixas delimitadoras das cópias (mm). Padrão: 6 mm. */
   copySpacingMm?: number;
+  /** Velocidade de deslocamento sem extrusão (mm/min). */
+  travelSpeedMmPerMin?: number;
   bedWidth: number;
   bedDepth: number;
   bedHeight: number;
@@ -1032,7 +1034,7 @@ export function sliceModel(stl: ParsedStl, opts: SliceOptions): SlicePlan {
 
     const wallFeed = isFirst ? 1200 : 1800;
     const infillFeed = isFirst ? 1500 : 2400;
-    const travelFeed = 4800;
+    const travelFeed = opts.travelSpeedMmPerMin ?? 3000;
 
     // --- Perímetros ---
     for (let wall = 0; wall < wallCount; wall++) {
