@@ -74,13 +74,19 @@ export default function Home() {
     (materialId: MaterialId) => {
       const material = CUBEX_MATERIALS.find((m) => m.id === materialId);
       if (!material) return;
-      setSettings((prev) => ({
-        ...prev,
-        materialId: material.id,
-        firstLayerTempC: material.firstLayerTempC,
-        secondLayerTempC: material.secondLayerTempC,
-        otherLayerTempC: material.otherLayerTempC,
-      }));
+      setSettings((prev) => {
+        const defaults = settingsFromProfile(prev.profileId, materialId);
+        return {
+          ...prev,
+          materialId: material.id,
+          firstLayerTempC: material.firstLayerTempC,
+          secondLayerTempC: material.secondLayerTempC,
+          otherLayerTempC: material.otherLayerTempC,
+          firstLayerSpeedMmPerMin: defaults.firstLayerSpeedMmPerMin,
+          secondLayerSpeedMmPerMin: defaults.secondLayerSpeedMmPerMin,
+          otherLayerSpeedMmPerMin: defaults.otherLayerSpeedMmPerMin,
+        };
+      });
       setBfb(null);
       setPlan(null);
       setState("idle");

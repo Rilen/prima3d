@@ -24,6 +24,8 @@ export interface CubeXProfile {
   supports: boolean;
   /** Permite o usuário alternar suporte? */
   supportsOptional: boolean;
+  /** Velocidade normal de impressão (demais camadas), mm/min. */
+  printSpeedMmPerMin: number;
   /** Velocidade de deslocamento sem extrusão (mm/min). */
   travelSpeedMmPerMin: number;
 }
@@ -73,6 +75,7 @@ export const PRINT_PROFILES: readonly CubeXProfile[] = [
     infillDensity: 0.15,
     supports: false,
     supportsOptional: false,
+    printSpeedMmPerMin: 2400,
     travelSpeedMmPerMin: 3000,
   },
   {
@@ -83,6 +86,7 @@ export const PRINT_PROFILES: readonly CubeXProfile[] = [
     infillDensity: 0.2,
     supports: false,
     supportsOptional: true,
+    printSpeedMmPerMin: 1800,
     travelSpeedMmPerMin: 3000,
   },
   {
@@ -93,6 +97,7 @@ export const PRINT_PROFILES: readonly CubeXProfile[] = [
     infillDensity: 0.25,
     supports: false,
     supportsOptional: true,
+    printSpeedMmPerMin: 1200,
     travelSpeedMmPerMin: 3000,
   },
 ] as const;
@@ -139,9 +144,12 @@ export const TEMP_LIMITS = {
 
 /** Limites seguros de velocidade de impressão e deslocamento (mm/min). */
 export const SPEED_LIMITS = {
-  minMmPerMin: 600,
+  minMmPerMin: 300,
   maxMmPerMin: 4800,
 } as const;
+
+/** Velocidade conservadora da 1.ª camada para aderência na base (mm/min). */
+export const FIRST_LAYER_SPEED_MM_PER_MIN = 600;
 
 export function clampTempC(value: number): number {
   return Math.min(TEMP_LIMITS.maxC, Math.max(TEMP_LIMITS.minC, Math.round(value)));
@@ -157,6 +165,7 @@ export function clampSpeedMmPerMin(value: number): number {
 export function settingsFromProfile(id: ProfileId, materialId: MaterialId = "pla"): SliceSettings {
   const profile = getProfile(id);
   const material = getMaterial(materialId);
+  const normalSpeed = profile.printSpeedMmPerMin;
   return {
     profileId: profile.id,
     layerHeight: profile.layerHeight,
@@ -168,9 +177,9 @@ export function settingsFromProfile(id: ProfileId, materialId: MaterialId = "pla
     firstLayerTempC: material.firstLayerTempC,
     secondLayerTempC: material.secondLayerTempC ?? material.otherLayerTempC,
     otherLayerTempC: material.otherLayerTempC,
-    firstLayerSpeedMmPerMin: 1200,
-    secondLayerSpeedMmPerMin: 1800,
-    otherLayerSpeedMmPerMin: 2400,
+    firstLayerSpeedMmPerMin: FIRST_LAYER_SPEED_MM_PER_MIN,
+    secondLayerSpeedMmPerMin: Math.round(normalSpeed / 2),
+    otherLayerSpeedMmPerMin: normalSpeed,
   };
 }
 

@@ -11,6 +11,7 @@ import {
   TEMPERATURES,
   WALLS,
   CUBEX_MATERIALS,
+  settingsFromProfile,
   type MaterialId,
 } from "@/lib/bfb/cubex-profiles";
 import { boxTriangles, buildBinaryStl } from "./helpers/stl-fixtures";
@@ -147,7 +148,7 @@ describe("postProcessToBfb — temperatura e extrusão", () => {
     const topZ = 10;
 
     expect(lift).toBe(`G1 ${lastX} ${lastY} Z${safeZ} F300`);
-    expect(park).toBe(`G1 X0 Y0 Z${safeZ} F4800`);
+    expect(park).toBe(`G1 X0 Y0 Z${safeZ} F3000`);
     expect(safeZ).toBeGreaterThanOrEqual(topZ + 30 - 1e-6);
     expect(safeZ).toBeLessThanOrEqual(CUBEX_BED.height);
     expect(doc.stats.maxZ).toBeCloseTo(10, 3);
@@ -236,7 +237,7 @@ describe("postProcessToBfb — temperaturas por material (PLA / PETG)", () => {
       expect(lastM103).toBe(lines.length - 2);
       const moves = lines.filter((line) => line.startsWith("G1 "));
       const park = moves[moves.length - 1];
-      expect(park).toMatch(/^G1 X0 Y0 Z\d+(\.\d+)? F4800$/);
+      expect(park).toMatch(/^G1 X0 Y0 Z\d+(\.\d+)? F3000$/);
     });
   }
 
@@ -350,7 +351,7 @@ describe("postProcessToBfb — temperaturas e velocidades por faixa de camada", 
     expect(lastM103).toBe(lines.length - 2);
     const moves = lines.filter((line) => line.startsWith("G1 "));
     const park = moves[moves.length - 1];
-    expect(park).toMatch(/^G1 X0 Y0 Z\d+(\.\d+)? F4800$/);
+    expect(park).toMatch(/^G1 X0 Y0 Z\d+(\.\d+)? F3000$/);
   });
 
   it("suporta grade de 1 a 12 cópias sem quebrar o pós-processador", () => {
@@ -360,6 +361,83 @@ describe("postProcessToBfb — temperaturas e velocidades por faixa de camada", 
       expect(lines[0]).toBe("^Firmware:v1.07");
       expect(doc.content.endsWith("\r\n")).toBe(true);
     }
+  });
+});
+
+describe("progressão de velocidade por camada (1.ª lenta, 2.ª metade, demais normal)", () => {
+  it("settingsFromProfile padroniza 600 / metade da normal / normal / travel 3000", () => {
+    const standard = settingsFromProfile("standard", "pla");
+    expect(standard.firstLayerSpeedMmPerMin).toBe(600);
+    expect(standard.otherLayerSpeedMmPerMin).toBe(1800);
+    expect(standard.secondLayerSpeedMmPerMin).toBe(900);
+    expect(standard.travelSpeedMmPerMin).toBe(3000);
+
+    const fast = settingsFromProfile("fast", "pla");
+    expect(fast.firstLayerSpeedMmPerMin).toBe(600);
+    expect(fast.otherLayerSpeedMmPerMin).toBe(2400);
+    expect(fast.secondLayerSpeedMmPerMin).toBe(1200);
+
+    const fine = settingsFromProfile("fine", "petg");
+    expect(fine.firstLayerSpeedMmPerMin).toBe(600);
+    expect(fine.otherLayerSpeedMmPerMin).toBe(1200);
+    expect(fine.secondLayerSpeedMmPerMin).toBe(600);
+  });
+
+  it("fatiador aplica velocidade da 1.ª, 2.ª e demais camadas + travel", () => {
+    const { plan } = buildWithCustom({
+      firstLayerSpeedMmPerMin: 800,
+      secondLayerSpeedMmPerMin: 900,
+      otherLayerSpeedMmPerMin: 1800,
+      travelSpeedMmPerMin: 3000,
+    });
+    const extrudeFeeds = (li: number) =>
+      new Set(
+        plan.layers[li].moves
+          .filter((m) => m.kind === "extrude")
+          .map((m) => m.feed),
+      );
+    expect(extrudeFeeds(0)).toEqual(new Set([800]));
+    expect(extrudeFeeds(1)).toEqual(new Set([900]));
+    expect(extrudeFeeds(2)).toEqual(new Set([1800]));
+
+    const travelFeeds = new Set(
+      plan.layers[0].moves
+        .filter((m) => m.kind === "travel")
+        .map((m) => m.feed),
+    );
+    expect(travelFeeds).toEqual(new Set([3000]));
+  });
+
+  it(".bfb emite F da faixa de cada camada e F3000 nos deslocamentos", () => {
+    const { lines } = buildWithCustom({
+      firstLayerSpeedMmPerMin: 800,
+      secondLayerSpeedMmPerMin: 900,
+      otherLayerSpeedMmPerMin: 1800,
+      travelSpeedMmPerMin: 3000,
+    });
+    const g1 = lines.filter((l) => l.startsWith("G1 "));
+    expect(g1.some((l) => l.endsWith("F800"))).toBe(true);
+    expect(g1.some((l) => l.endsWith("F900"))).toBe(true);
+    expect(g1.some((l) => l.endsWith("F1800"))).toBe(true);
+    expect(g1.some((l) => l.endsWith("F3000"))).toBe(true);
+  });
+
+  it("M108 acompanha proporcionalmente a velocidade da faixa", () => {
+    const slow = buildWithCustom({
+      firstLayerSpeedMmPerMin: 600,
+      secondLayerSpeedMmPerMin: 600,
+      otherLayerSpeedMmPerMin: 600,
+    });
+    const fast = buildWithCustom({
+      firstLayerSpeedMmPerMin: 2400,
+      secondLayerSpeedMmPerMin: 2400,
+      otherLayerSpeedMmPerMin: 2400,
+    });
+    const firstRpm = (lines: string[]) => {
+      const idx = lines.findIndex((l) => l === "M101");
+      return Number(lines[idx - 1].slice(6));
+    };
+    expect(firstRpm(fast.lines)).toBeGreaterThan(firstRpm(slow.lines));
   });
 });
 

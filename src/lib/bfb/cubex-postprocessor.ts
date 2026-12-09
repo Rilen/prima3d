@@ -105,6 +105,9 @@ export function postProcessToBfb(
   const otherTemp = clampTempC(
     options.otherLayerTempC ?? TEMPERATURES.otherLayersC,
   );
+  const travelSpeed = clampSpeedMmPerMin(
+    options.travelSpeedMmPerMin ?? 3000,
+  );
   const mmPerRev: number =
     options.extruderMmPerRevolution ?? EXTRUSION.extruderMmPerRevolution;
   const flowComp: number =
@@ -199,7 +202,7 @@ export function postProcessToBfb(
   const topZ = plan.layers[plan.layers.length - 1]?.z ?? 0;
   const safeZ = Math.min(bedHeight, Math.max(topZ + 30, 30));
   push(linearMove(lastX, lastY, safeZ, 300));
-  push(linearMove(0, 0, safeZ, 4800));
+  push(linearMove(0, 0, safeZ, travelSpeed));
   push("M103");
 
   // --- Serialização: CRLF, sem BOM, somente ASCII ---

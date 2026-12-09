@@ -10,6 +10,7 @@ import {
   SPEED_LIMITS,
   clampTempC,
   clampSpeedMmPerMin,
+  settingsFromProfile,
   type SliceSettings,
   type MaterialId,
 } from "@/lib/bfb/cubex-profiles";
@@ -146,16 +147,13 @@ export default function SliceConfigPanel({
               role="radio"
               aria-checked={selected}
               disabled={busy}
-              onClick={() =>
-                onSettingsChange({
-                  ...settings,
-                  profileId: profile.id,
-                  layerHeight: profile.layerHeight,
-                  infillDensity: profile.infillDensity,
-                  supports: false,
-                  copies: settings.copies,
-                })
-              }
+              onClick={() => {
+                const next = settingsFromProfile(
+                  profile.id,
+                  settings.materialId,
+                );
+                onSettingsChange({ ...next, copies: settings.copies });
+              }}
               className={[
                 "flex w-full items-start gap-3 rounded-xl border px-3.5 py-3 text-left transition",
                 selected

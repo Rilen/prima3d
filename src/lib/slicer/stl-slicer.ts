@@ -1042,9 +1042,9 @@ export function sliceModel(stl: ParsedStl, opts: SliceOptions): SlicePlan {
 
     const isSecond = level === 1;
     const wallFeed = isFirst
-      ? opts.firstLayerSpeedMmPerMin ?? 1200
+      ? opts.firstLayerSpeedMmPerMin ?? 600
       : isSecond
-        ? opts.secondLayerSpeedMmPerMin ?? 1800
+        ? opts.secondLayerSpeedMmPerMin ?? 1200
         : opts.otherLayerSpeedMmPerMin ?? 2400;
     const infillFeed = wallFeed;
     const travelFeed = opts.travelSpeedMmPerMin ?? 3000;
