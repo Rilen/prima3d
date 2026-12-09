@@ -441,6 +441,91 @@ describe("progressão de velocidade por camada (1.ª lenta, 2.ª metade, demais 
   });
 });
 
+describe("brim (borda de ancoragem)", () => {
+  function sliceWithBrim(brimEnabled: boolean, brimWidthMm = 6) {
+    const stl = parseStl(
+      buildBinaryStl(boxTriangles({ min: [0, 0, 0], max: [20, 20, 10] })),
+    );
+    return sliceModel(stl, {
+      layerHeight: 0.2,
+      infillDensity: 0.2,
+      wallCount: WALLS.count,
+      extrusionWidth: EXTRUSION.extrusionWidth,
+      infillAngleDeg: 45,
+      solidTopBottomMm: WALLS.topBottomMm,
+      supports: false,
+      travelSpeedMmPerMin: 3000,
+      firstLayerSpeedMmPerMin: 600,
+      secondLayerSpeedMmPerMin: 900,
+      otherLayerSpeedMmPerMin: 1800,
+      brimEnabled,
+      brimWidthMm,
+      bedWidth: CUBEX_BED.width,
+      bedDepth: CUBEX_BED.depth,
+      bedHeight: CUBEX_BED.height,
+    });
+  }
+
+  it("desativado não adiciona movimentos na 1.ª camada; ativado adiciona", () => {
+    const without = sliceWithBrim(false);
+    const withBrim = sliceWithBrim(true, 6);
+    expect(withBrim.layers[0].moves.length).toBeGreaterThan(
+      without.layers[0].moves.length,
+    );
+  });
+
+  it("brim mais largo gera mais movimentos que brim estreito", () => {
+    const narrow = sliceWithBrim(true, 2);
+    const wide = sliceWithBrim(true, 10);
+    expect(wide.layers[0].moves.length).toBeGreaterThan(
+      narrow.layers[0].moves.length,
+    );
+  });
+
+  it("mantém todos os movimentos dentro dos limites da mesa", () => {
+    const plan = sliceWithBrim(true, 20);
+    const halfW = CUBEX_BED.width / 2;
+    const halfD = CUBEX_BED.depth / 2;
+    for (const layer of plan.layers) {
+      for (const m of layer.moves) {
+        expect(m.x).toBeGreaterThanOrEqual(-halfW - 1e-6);
+        expect(m.x).toBeLessThanOrEqual(halfW + 1e-6);
+        expect(m.y).toBeGreaterThanOrEqual(-halfD - 1e-6);
+        expect(m.y).toBeLessThanOrEqual(halfD + 1e-6);
+      }
+    }
+  });
+
+  it("gera .bfb válido com brim preservando as invariantes", () => {
+    const plan = sliceWithBrim(true, 6);
+    const doc = postProcessToBfb(plan, {
+      layerHeight: 0.2,
+      extrusionWidth: EXTRUSION.extrusionWidth,
+      firstLayerTempC: 247,
+      secondLayerTempC: 242,
+      otherLayerTempC: 242,
+      firstLayerSpeedMmPerMin: 600,
+      secondLayerSpeedMmPerMin: 900,
+      otherLayerSpeedMmPerMin: 1800,
+      travelSpeedMmPerMin: 3000,
+      bedHeight: CUBEX_BED.height,
+    });
+    const lines = doc.content.split("\r\n");
+    expect(lines[0]).toBe("^Firmware:v1.07");
+    expect(lines[1]).toBe("^Checksum: NO");
+    expect(doc.content).not.toMatch(/\^MaterialCode/i);
+    expect(doc.content).not.toMatch(/\^DRM/i);
+    expect(doc.content).not.toMatch(/\^Cartridge/i);
+    expect(Array.from(doc.bytes.slice(0, 3))).not.toEqual([0xef, 0xbb, 0xbf]);
+    expect(doc.content.replace(/\r\n/g, "")).not.toMatch(/[\r\n]/);
+    expect(doc.content.endsWith("\r\n")).toBe(true);
+    lines.forEach((l, i) => {
+      if (l === "M101") expect(lines[i - 1]).toMatch(/^M108 S\d+(\.\d+)?$/);
+    });
+    expect(lines[lines.length - 2]).toBe("M103");
+  });
+});
+
 describe("computeExtruderRpm", () => {
   it("cresce com o avanço e fica na faixa esperada do PLA", () => {
     const slow = computeExtruderRpm(1200, 0.2, 0.48);

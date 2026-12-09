@@ -8,8 +8,10 @@ import {
   EXTRUSION,
   TEMP_LIMITS,
   SPEED_LIMITS,
+  BRIM_LIMITS,
   clampTempC,
   clampSpeedMmPerMin,
+  clampBrimWidthMm,
   settingsFromProfile,
   type SliceSettings,
   type MaterialId,
@@ -303,6 +305,45 @@ export default function SliceConfigPanel({
               travelOnly
             />
           </div>
+        </div>
+      </div>
+
+      <div className="mt-4 rounded-xl bg-slate-50 px-3.5 py-3">
+        <label className="flex items-center justify-between gap-3 cursor-pointer">
+          <span>
+            <span className="block text-xs font-semibold text-slate-700">
+              Borda de ancoragem (Brim)
+            </span>
+            <span className="block text-[11px] text-slate-500">
+              Linhas extras ao redor da base na 1.ª camada
+            </span>
+          </span>
+          <input
+            type="checkbox"
+            className="h-4 w-4 accent-blue-600"
+            checked={settings.brimEnabled}
+            disabled={busy}
+            onChange={(e) =>
+              onSettingsChange({ ...settings, brimEnabled: e.target.checked })
+            }
+          />
+        </label>
+        <div className="mt-3">
+          <label className="block text-[10px] text-slate-500 mb-0.5">
+            Largura do brim (mm)
+          </label>
+          <input
+            type="number"
+            min={BRIM_LIMITS.minMm}
+            max={BRIM_LIMITS.maxMm}
+            value={settings.brimWidthMm}
+            disabled={busy || !settings.brimEnabled}
+            onChange={(e) => {
+              const v = clampBrimWidthMm(Number(e.target.value));
+              onSettingsChange({ ...settings, brimWidthMm: v });
+            }}
+            className={inputClass(busy || !settings.brimEnabled)}
+          />
         </div>
       </div>
 

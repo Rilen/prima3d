@@ -120,6 +120,8 @@ export default function Home() {
         firstLayerSpeedMmPerMin: settings.firstLayerSpeedMmPerMin,
         secondLayerSpeedMmPerMin: settings.secondLayerSpeedMmPerMin,
         otherLayerSpeedMmPerMin: settings.otherLayerSpeedMmPerMin,
+        brimEnabled: settings.brimEnabled,
+        brimWidthMm: settings.brimWidthMm,
         bedWidth: CUBEX_BED.width,
         bedDepth: CUBEX_BED.depth,
         bedHeight: CUBEX_BED.height,

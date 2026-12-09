@@ -64,6 +64,10 @@ export interface SliceSettings {
   secondLayerSpeedMmPerMin: number;
   /** Velocidade de impressão nas demais camadas (mm/min). */
   otherLayerSpeedMmPerMin: number;
+  /** Gera brim (borda de ancoragem) na 1.ª camada. */
+  brimEnabled: boolean;
+  /** Largura do brim em mm (0..20). */
+  brimWidthMm: number;
 }
 
 export const PRINT_PROFILES: readonly CubeXProfile[] = [
@@ -151,6 +155,16 @@ export const SPEED_LIMITS = {
 /** Velocidade conservadora da 1.ª camada para aderência na base (mm/min). */
 export const FIRST_LAYER_SPEED_MM_PER_MIN = 600;
 
+/** Limites seguros de largura do brim (mm). */
+export const BRIM_LIMITS = {
+  minMm: 0,
+  maxMm: 20,
+} as const;
+
+export function clampBrimWidthMm(value: number): number {
+  return Math.min(BRIM_LIMITS.maxMm, Math.max(BRIM_LIMITS.minMm, Math.round(value)));
+}
+
 export function clampTempC(value: number): number {
   return Math.min(TEMP_LIMITS.maxC, Math.max(TEMP_LIMITS.minC, Math.round(value)));
 }
@@ -180,6 +194,8 @@ export function settingsFromProfile(id: ProfileId, materialId: MaterialId = "pla
     firstLayerSpeedMmPerMin: FIRST_LAYER_SPEED_MM_PER_MIN,
     secondLayerSpeedMmPerMin: Math.round(normalSpeed / 2),
     otherLayerSpeedMmPerMin: normalSpeed,
+    brimEnabled: false,
+    brimWidthMm: 6,
   };
 }
 

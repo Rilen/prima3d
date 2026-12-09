@@ -73,6 +73,10 @@ export interface SliceOptions {
   secondLayerSpeedMmPerMin?: number;
   /** Velocidade de impressão nas demais camadas (mm/min). */
   otherLayerSpeedMmPerMin?: number;
+  /** Gera brim (borda de ancoragem) contornando a base na 1.ª camada. */
+  brimEnabled?: boolean;
+  /** Largura do brim em mm (0..20). */
+  brimWidthMm?: number;
   bedWidth: number;
   bedDepth: number;
   bedHeight: number;
@@ -625,7 +629,11 @@ function normalizeOrientation(contours: Contour[]): Contour[] {
 /* Offset de perímetros                                                */
 /* ------------------------------------------------------------------ */
 
-function offsetContour(poly: Contour, delta: number): Contour | null {
+function offsetContour(
+  poly: Contour,
+  delta: number,
+  allowGrow = false,
+): Contour | null {
   if (Math.abs(delta) < 1e-9) return poly;
   const n = poly.length;
   const srcArea = signedArea(poly);
@@ -687,8 +695,9 @@ function offsetContour(poly: Contour, delta: number): Contour | null {
   // Contornos externos (CCW) encolhem ao deslocar para dentro do material;
   // furos (CW) crescem ao deslocar para fora da cavidade. Qualquer mudança
   // de área no sentido oposto indica autointerseção / offset inválido.
+  // allowGrow libera o crescimento (usado no brim, que expande para fora).
   const grew = Math.abs(newArea) > Math.abs(srcArea);
-  if (grew === srcArea > 0) return null;
+  if (grew === srcArea > 0 && !allowGrow) return null;
 
   return simplified;
 }
@@ -1048,6 +1057,42 @@ export function sliceModel(stl: ParsedStl, opts: SliceOptions): SlicePlan {
         : opts.otherLayerSpeedMmPerMin ?? 2400;
     const infillFeed = wallFeed;
     const travelFeed = opts.travelSpeedMmPerMin ?? 3000;
+
+    // --- Brim (borda de ancoragem) na 1.ª camada ---
+    const brimWidth = Math.max(0, Math.min(20, opts.brimWidthMm ?? 0));
+    if (isFirst && opts.brimEnabled && brimWidth > 0) {
+      const bedHalfW = opts.bedWidth / 2;
+      const bedHalfD = opts.bedDepth / 2;
+      for (const contour of contours) {
+        if (signedArea(contour) <= 0 || contour.length < 3) continue;
+        let cminX = Infinity;
+        let cmaxX = -Infinity;
+        let cminY = Infinity;
+        let cmaxY = -Infinity;
+        for (const p of contour) {
+          if (p.x < cminX) cminX = p.x;
+          if (p.x > cmaxX) cmaxX = p.x;
+          if (p.y < cminY) cminY = p.y;
+          if (p.y > cmaxY) cmaxY = p.y;
+        }
+        // Folga até a borda da mesa em cada eixo (lado mais restritivo).
+        const roomX = Math.min(cminX + bedHalfW, bedHalfW - cmaxX);
+        const roomY = Math.min(cminY + bedHalfD, bedHalfD - cmaxY);
+        const maxBrim = Math.min(brimWidth, roomX, roomY);
+        if (maxBrim < width * 0.5) continue;
+        for (let d = width * 0.5; d <= maxBrim + 1e-6; d += width) {
+          const ring = offsetContour(contour, -d, true);
+          if (!ring || ring.length < 3) continue;
+          addTravel(ring[0], travelFeed);
+          let bp = ring[0];
+          for (let i = 1; i < ring.length; i++) {
+            addExtrude(ring[i], wallFeed, bp);
+            bp = ring[i];
+          }
+          addExtrude(ring[0], wallFeed, bp);
+        }
+      }
+    }
 
     // --- Perímetros ---
     for (let wall = 0; wall < wallCount; wall++) {
