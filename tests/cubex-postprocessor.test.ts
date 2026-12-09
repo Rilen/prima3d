@@ -383,6 +383,12 @@ describe("progressão de velocidade por camada (1.ª lenta, 2.ª metade, demais 
     expect(fine.secondLayerSpeedMmPerMin).toBe(600);
   });
 
+  it("settingsFromProfile define brim desativado por padrão com 8 mm", () => {
+    const s = settingsFromProfile("standard", "petg");
+    expect(s.brimEnabled).toBe(false);
+    expect(s.brimWidthMm).toBe(8);
+  });
+
   it("fatiador aplica velocidade da 1.ª, 2.ª e demais camadas + travel", () => {
     const { plan } = buildWithCustom({
       firstLayerSpeedMmPerMin: 800,

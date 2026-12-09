@@ -195,7 +195,7 @@ export function settingsFromProfile(id: ProfileId, materialId: MaterialId = "pla
     secondLayerSpeedMmPerMin: Math.round(normalSpeed / 2),
     otherLayerSpeedMmPerMin: normalSpeed,
     brimEnabled: false,
-    brimWidthMm: 6,
+    brimWidthMm: 8,
   };
 }
 

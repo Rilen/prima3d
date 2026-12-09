@@ -53,6 +53,26 @@ export default function SliceConfigPanel({
         })
       : null;
 
+  const footprint = arrangement
+    ? { width: arrangement.totalWidth, depth: arrangement.totalDepth }
+    : modelSize;
+  const brimActive = settings.brimEnabled && settings.brimWidthMm > 0;
+  const brimFootprint = footprint
+    ? {
+        width: footprint.width + (brimActive ? 2 * settings.brimWidthMm : 0),
+        depth: footprint.depth + (brimActive ? 2 * settings.brimWidthMm : 0),
+      }
+    : null;
+  const brimOverflow = brimFootprint
+    ? brimFootprint.width > CUBEX_BED.width ||
+      brimFootprint.depth > CUBEX_BED.depth
+    : false;
+  const brimNearLimit =
+    brimFootprint && !brimOverflow
+      ? brimFootprint.width > CUBEX_BED.width * 0.95 ||
+        brimFootprint.depth > CUBEX_BED.depth * 0.95
+      : false;
+
   const changeCopies = (value: number) => {
     const copies = Math.min(MAX_COPIES, Math.max(1, Math.round(value)));
     if (copies === settings.copies) return;
@@ -154,7 +174,11 @@ export default function SliceConfigPanel({
                   profile.id,
                   settings.materialId,
                 );
-                onSettingsChange({ ...next, copies: settings.copies });
+                onSettingsChange({
+                  ...next,
+                  copies: settings.copies,
+                  supports: profile.supportsOptional ? settings.supports : false,
+                });
               }}
               className={[
                 "flex w-full items-start gap-3 rounded-xl border px-3.5 py-3 text-left transition",
@@ -345,6 +369,18 @@ export default function SliceConfigPanel({
             className={inputClass(busy || !settings.brimEnabled)}
           />
         </div>
+        {brimActive && (brimOverflow || brimNearLimit) && (
+          <p
+            className={[
+              "mt-2 text-[10px] font-medium",
+              brimOverflow ? "text-red-600" : "text-orange-600",
+            ].join(" ")}
+          >
+            {brimOverflow
+              ? `Brim ultrapassa a mesa útil (${CUBEX_BED.width} × ${CUBEX_BED.depth} mm) — reduza a largura.`
+              : `Brim próximo do limite da mesa (${CUBEX_BED.width} × ${CUBEX_BED.depth} mm).`}
+          </p>
+        )}
       </div>
 
       <div className="mt-4 rounded-xl bg-slate-50 px-3.5 py-3">
