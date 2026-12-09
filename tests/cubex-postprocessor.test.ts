@@ -248,11 +248,11 @@ describe("postProcessToBfb — temperaturas por material (PLA / PETG)", () => {
     expect(temps[temps.length - 1]).toBe("M104 S0");
   });
 
-  it("PETG: 245 °C / 240 °C", () => {
+  it("PETG: 247 °C / 242 °C", () => {
     const { lines } = buildWithMaterial("petg");
     const temps = lines.filter((l) => l.startsWith("M104 S"));
-    expect(temps[0]).toBe("M104 S245");
-    expect(temps[1]).toBe("M104 S240");
+    expect(temps[0]).toBe("M104 S247");
+    expect(temps[1]).toBe("M104 S242");
     expect(temps[temps.length - 1]).toBe("M104 S0");
   });
 });

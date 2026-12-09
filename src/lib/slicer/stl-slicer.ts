@@ -1005,8 +1005,10 @@ export function sliceModel(stl: ParsedStl, opts: SliceOptions): SlicePlan {
   }
 
   // --- Passo 3: movimentos ---
+  // No mínimo 3 camadas sólidas na base e no topo para evitar pillowing /
+  // falhas de fechamento superior, especialmente em PETG.
   const solidLayers = Math.max(
-    1,
+    3,
     Math.ceil((opts.solidTopBottomMm ?? 0.8) / layerHeight - 1e-9),
   );
 

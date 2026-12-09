@@ -104,8 +104,8 @@ export const CUBEX_MATERIALS: readonly MaterialProfile[] = [
   {
     id: "petg",
     label: "PETG 1,75 mm",
-    firstLayerTempC: 245,
-    otherLayerTempC: 240,
+    firstLayerTempC: 247,
+    otherLayerTempC: 242,
   },
 ] as const;
 
