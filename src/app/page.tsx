@@ -78,6 +78,7 @@ export default function Home() {
         ...prev,
         materialId: material.id,
         firstLayerTempC: material.firstLayerTempC,
+        secondLayerTempC: material.secondLayerTempC,
         otherLayerTempC: material.otherLayerTempC,
       }));
       setBfb(null);
@@ -110,6 +111,9 @@ export default function Home() {
         supports: settings.supports,
         copies: settings.copies,
         travelSpeedMmPerMin: settings.travelSpeedMmPerMin,
+        firstLayerSpeedMmPerMin: settings.firstLayerSpeedMmPerMin,
+        secondLayerSpeedMmPerMin: settings.secondLayerSpeedMmPerMin,
+        otherLayerSpeedMmPerMin: settings.otherLayerSpeedMmPerMin,
         bedWidth: CUBEX_BED.width,
         bedDepth: CUBEX_BED.depth,
         bedHeight: CUBEX_BED.height,
@@ -119,7 +123,12 @@ export default function Home() {
         layerHeight: settings.layerHeight,
         extrusionWidth: EXTRUSION.extrusionWidth,
         firstLayerTempC: settings.firstLayerTempC,
+        secondLayerTempC: settings.secondLayerTempC,
         otherLayerTempC: settings.otherLayerTempC,
+        firstLayerSpeedMmPerMin: settings.firstLayerSpeedMmPerMin,
+        secondLayerSpeedMmPerMin: settings.secondLayerSpeedMmPerMin,
+        otherLayerSpeedMmPerMin: settings.otherLayerSpeedMmPerMin,
+        travelSpeedMmPerMin: settings.travelSpeedMmPerMin,
         bedHeight: CUBEX_BED.height,
       });
 

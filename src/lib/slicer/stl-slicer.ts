@@ -67,6 +67,12 @@ export interface SliceOptions {
   copySpacingMm?: number;
   /** Velocidade de deslocamento sem extrusão (mm/min). */
   travelSpeedMmPerMin?: number;
+  /** Velocidade de impressão na 1.ª camada (mm/min). */
+  firstLayerSpeedMmPerMin?: number;
+  /** Velocidade de impressão na 2.ª camada (mm/min). */
+  secondLayerSpeedMmPerMin?: number;
+  /** Velocidade de impressão nas demais camadas (mm/min). */
+  otherLayerSpeedMmPerMin?: number;
   bedWidth: number;
   bedDepth: number;
   bedHeight: number;
@@ -1034,8 +1040,13 @@ export function sliceModel(stl: ParsedStl, opts: SliceOptions): SlicePlan {
       if (prev) extrusionMm += Math.hypot(p.x - prev.x, p.y - prev.y);
     };
 
-    const wallFeed = isFirst ? 1200 : 1800;
-    const infillFeed = isFirst ? 1500 : 2400;
+    const isSecond = level === 1;
+    const wallFeed = isFirst
+      ? opts.firstLayerSpeedMmPerMin ?? 1200
+      : isSecond
+        ? opts.secondLayerSpeedMmPerMin ?? 1800
+        : opts.otherLayerSpeedMmPerMin ?? 2400;
+    const infillFeed = wallFeed;
     const travelFeed = opts.travelSpeedMmPerMin ?? 3000;
 
     // --- Perímetros ---

@@ -33,6 +33,8 @@ export interface MaterialProfile {
   label: string;
   /** Temperatura do bico na 1.ª camada (°C). */
   firstLayerTempC: number;
+  /** Temperatura do bico na 2.ª camada (°C). Padrão igual à das demais camadas. */
+  secondLayerTempC: number;
   /** Temperatura do bico nas demais camadas (°C). */
   otherLayerTempC: number;
 }
@@ -48,10 +50,18 @@ export interface SliceSettings {
   travelSpeedMmPerMin: number;
   /** Material do filamento (afeta temperaturas do bico). */
   materialId: MaterialId;
-  /** Temperatura da 1.ª camada (°C), preenchida pelo material ativo. */
+  /** Temperatura do bico na 1.ª camada (°C). */
   firstLayerTempC: number;
-  /** Temperatura das demais camadas (°C), preenchida pelo material ativo. */
+  /** Temperatura do bico na 2.ª camada (°C). */
+  secondLayerTempC: number;
+  /** Temperatura do bico nas demais camadas (°C). */
   otherLayerTempC: number;
+  /** Velocidade de impressão na 1.ª camada (mm/min). */
+  firstLayerSpeedMmPerMin: number;
+  /** Velocidade de impressão na 2.ª camada (mm/min). */
+  secondLayerSpeedMmPerMin: number;
+  /** Velocidade de impressão nas demais camadas (mm/min). */
+  otherLayerSpeedMmPerMin: number;
 }
 
 export const PRINT_PROFILES: readonly CubeXProfile[] = [
@@ -99,12 +109,14 @@ export const CUBEX_MATERIALS: readonly MaterialProfile[] = [
     id: "pla",
     label: "PLA 1,75 mm",
     firstLayerTempC: 205,
+    secondLayerTempC: 195,
     otherLayerTempC: 195,
   },
   {
     id: "petg",
     label: "PETG 1,75 mm",
     firstLayerTempC: 247,
+    secondLayerTempC: 242,
     otherLayerTempC: 242,
   },
 ] as const;
@@ -116,6 +128,30 @@ export function getMaterial(id: MaterialId): MaterialProfile {
   const material = CUBEX_MATERIALS.find((m) => m.id === id);
   if (!material) throw new Error(`Material desconhecido: ${id}`);
   return material;
+}
+
+/** Limites seguros de temperatura do bico (°C). Acima de alertC exibe aviso na UI. */
+export const TEMP_LIMITS = {
+  minC: 170,
+  maxC: 255,
+  alertC: 247,
+} as const;
+
+/** Limites seguros de velocidade de impressão e deslocamento (mm/min). */
+export const SPEED_LIMITS = {
+  minMmPerMin: 600,
+  maxMmPerMin: 4800,
+} as const;
+
+export function clampTempC(value: number): number {
+  return Math.min(TEMP_LIMITS.maxC, Math.max(TEMP_LIMITS.minC, Math.round(value)));
+}
+
+export function clampSpeedMmPerMin(value: number): number {
+  return Math.min(
+    SPEED_LIMITS.maxMmPerMin,
+    Math.max(SPEED_LIMITS.minMmPerMin, Math.round(value)),
+  );
 }
 
 export function settingsFromProfile(id: ProfileId, materialId: MaterialId = "pla"): SliceSettings {
@@ -130,7 +166,11 @@ export function settingsFromProfile(id: ProfileId, materialId: MaterialId = "pla
     travelSpeedMmPerMin: profile.travelSpeedMmPerMin,
     materialId: material.id,
     firstLayerTempC: material.firstLayerTempC,
+    secondLayerTempC: material.secondLayerTempC ?? material.otherLayerTempC,
     otherLayerTempC: material.otherLayerTempC,
+    firstLayerSpeedMmPerMin: 1200,
+    secondLayerSpeedMmPerMin: 1800,
+    otherLayerSpeedMmPerMin: 2400,
   };
 }
 

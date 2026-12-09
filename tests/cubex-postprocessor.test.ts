@@ -257,6 +257,112 @@ describe("postProcessToBfb — temperaturas por material (PLA / PETG)", () => {
   });
 });
 
+function buildWithCustom(overrides: {
+  firstLayerTempC?: number;
+  secondLayerTempC?: number;
+  otherLayerTempC?: number;
+  firstLayerSpeedMmPerMin?: number;
+  secondLayerSpeedMmPerMin?: number;
+  otherLayerSpeedMmPerMin?: number;
+  travelSpeedMmPerMin?: number;
+  copies?: number;
+}) {
+  const stl = parseStl(
+    buildBinaryStl(boxTriangles({ min: [0, 0, 0], max: [20, 20, 10] })),
+  );
+  const plan = sliceModel(stl, {
+    layerHeight: 0.2,
+    infillDensity: 0.2,
+    wallCount: WALLS.count,
+    extrusionWidth: EXTRUSION.extrusionWidth,
+    infillAngleDeg: 45,
+    solidTopBottomMm: WALLS.topBottomMm,
+    supports: false,
+    travelSpeedMmPerMin: overrides.travelSpeedMmPerMin ?? 3000,
+    firstLayerSpeedMmPerMin: overrides.firstLayerSpeedMmPerMin,
+    secondLayerSpeedMmPerMin: overrides.secondLayerSpeedMmPerMin,
+    otherLayerSpeedMmPerMin: overrides.otherLayerSpeedMmPerMin,
+    copies: overrides.copies ?? 1,
+    bedWidth: CUBEX_BED.width,
+    bedDepth: CUBEX_BED.depth,
+    bedHeight: CUBEX_BED.height,
+  });
+  const doc = postProcessToBfb(plan, {
+    layerHeight: 0.2,
+    extrusionWidth: EXTRUSION.extrusionWidth,
+    firstLayerTempC: overrides.firstLayerTempC,
+    secondLayerTempC: overrides.secondLayerTempC,
+    otherLayerTempC: overrides.otherLayerTempC,
+    bedHeight: CUBEX_BED.height,
+  });
+  return { plan, doc, lines: doc.content.split("\r\n") };
+}
+
+describe("postProcessToBfb — temperaturas e velocidades por faixa de camada", () => {
+  it("aplica M104/M109 na 1.ª camada, M104 na 2.ª e M104 nas demais", () => {
+    const { lines } = buildWithCustom({
+      firstLayerTempC: 210,
+      secondLayerTempC: 200,
+      otherLayerTempC: 190,
+    });
+    const temps = lines.filter((l) => l.startsWith("M104 S"));
+    expect(temps[0]).toBe("M104 S210");
+    expect(temps[1]).toBe("M104 S200");
+    expect(temps[2]).toBe("M104 S190");
+    expect(lines).toContain("M109 S210");
+  });
+
+  it("usa F3000 nos deslocamentos (travel) por padrão", () => {
+    const { lines } = buildWithCustom({});
+    const travelMoves = lines.filter((l) => /^G1 /.test(l) && l.includes(" F3000"));
+    expect(travelMoves.length).toBeGreaterThan(0);
+  });
+
+  it("respeita travelSpeedMmPerMin customizado nos deslocamentos", () => {
+    const { lines } = buildWithCustom({ travelSpeedMmPerMin: 3600 });
+    const travelMoves = lines.filter((l) => /^G1 /.test(l) && l.includes(" F3600"));
+    expect(travelMoves.length).toBeGreaterThan(0);
+  });
+
+  it("mantém invariantes .bfb com temperaturas e velocidades customizadas", () => {
+    const { doc, lines } = buildWithCustom({
+      firstLayerTempC: 240,
+      secondLayerTempC: 235,
+      otherLayerTempC: 230,
+      firstLayerSpeedMmPerMin: 1000,
+      secondLayerSpeedMmPerMin: 1600,
+      otherLayerSpeedMmPerMin: 2200,
+      travelSpeedMmPerMin: 3000,
+      copies: 4,
+    });
+    expect(lines[0]).toBe("^Firmware:v1.07");
+    expect(doc.content.startsWith("^Firmware:v1.07\r\n")).toBe(true);
+    expect(doc.content).not.toMatch(/\^MaterialCode/i);
+    expect(doc.content).not.toMatch(/\^DRM/i);
+    expect(doc.content).not.toMatch(/\^Cartridge/i);
+    expect(Array.from(doc.bytes.slice(0, 3))).not.toEqual([0xef, 0xbb, 0xbf]);
+    expect(doc.content).toMatch(/^[\x20-\x7E\r\n]+$/);
+    expect(doc.content.replace(/\r\n/g, "")).not.toMatch(/[\r\n]/);
+    expect(doc.content.endsWith("\r\n")).toBe(true);
+    const temps = lines.filter((l) => l.startsWith("M104 S"));
+    expect(temps[temps.length - 1]).toBe("M104 S0");
+    const lastM103 = lines.lastIndexOf("M103");
+    expect(lastM103).toBe(lines.length - 2);
+    const moves = lines.filter((line) => line.startsWith("G1 "));
+    const park = moves[moves.length - 1];
+    expect(park).toMatch(/^G1 X0 Y0 Z\d+(\.\d+)? F4800$/);
+  });
+
+  it("suporta grade de 1 a 12 cópias sem quebrar o pós-processador", () => {
+    for (const copies of [1, 5, 12]) {
+      const { doc, lines } = buildWithCustom({ copies });
+      expect(doc.stats.layerCount).toBeGreaterThan(0);
+      expect(lines[0]).toBe("^Firmware:v1.07");
+      expect(doc.content.endsWith("\r\n")).toBe(true);
+    }
+  });
+});
+
 describe("computeExtruderRpm", () => {
   it("cresce com o avanço e fica na faixa esperada do PLA", () => {
     const slow = computeExtruderRpm(1200, 0.2, 0.48);

@@ -6,6 +6,10 @@ import {
   PRINT_PROFILES,
   WALLS,
   EXTRUSION,
+  TEMP_LIMITS,
+  SPEED_LIMITS,
+  clampTempC,
+  clampSpeedMmPerMin,
   type SliceSettings,
   type MaterialId,
 } from "@/lib/bfb/cubex-profiles";
@@ -51,6 +55,75 @@ export default function SliceConfigPanel({
     if (copies === settings.copies) return;
     onSettingsChange({ ...settings, copies });
   };
+
+  const inputClass = (busy: boolean) =>
+    [
+      "w-full rounded border border-slate-200 bg-white px-2 py-1 text-[11px] text-slate-900",
+      "focus:ring-1 focus:ring-blue-500",
+      busy ? "disabled:opacity-50 disabled:cursor-not-allowed" : "",
+    ].join(" ");
+
+  function FieldRow({
+    label,
+    temp,
+    speed,
+    onTempChange,
+    onSpeedChange,
+    busy,
+    travelOnly,
+  }: {
+    label: string;
+    temp: number | null;
+    speed: number;
+    onTempChange: (v: number) => void;
+    onSpeedChange: (v: number) => void;
+    busy: boolean;
+    travelOnly?: boolean;
+  }) {
+    return (
+      <div className="flex flex-col gap-1.5">
+        <span className="text-[10px] font-semibold text-slate-600">{label}</span>
+        <div className="grid grid-cols-2 gap-2">
+          {!travelOnly && (
+            <div>
+              <label className="block text-[10px] text-slate-500 mb-0.5">
+                Temp (°C)
+              </label>
+              <input
+                type="number"
+                min={TEMP_LIMITS.minC}
+                max={TEMP_LIMITS.maxC}
+                value={temp ?? 0}
+                onChange={(e) => {
+                  const v = clampTempC(Number(e.target.value));
+                  onTempChange(v);
+                }}
+                className={inputClass(busy)}
+                disabled={busy}
+              />
+            </div>
+          )}
+          <div>
+            <label className="block text-[10px] text-slate-500 mb-0.5">
+              Vel (mm/min)
+            </label>
+            <input
+              type="number"
+              min={SPEED_LIMITS.minMmPerMin}
+              max={SPEED_LIMITS.maxMmPerMin}
+              value={speed}
+              onChange={(e) => {
+                const v = clampSpeedMmPerMin(Number(e.target.value));
+                onSpeedChange(v);
+              }}
+              className={inputClass(busy)}
+              disabled={busy}
+            />
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <section className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm">
@@ -157,6 +230,81 @@ export default function SliceConfigPanel({
               </button>
             );
           })}
+        </div>
+      </div>
+
+      <div className="mt-4 rounded-xl bg-slate-50 px-3.5 py-3">
+        <div className="mb-2 flex items-center justify-between">
+          <span className="text-xs font-semibold text-slate-700">
+            Temperaturas e velocidades por camada
+          </span>
+          {settings.firstLayerTempC > TEMP_LIMITS.alertC || settings.secondLayerTempC > TEMP_LIMITS.alertC || settings.otherLayerTempC > TEMP_LIMITS.alertC ? (
+            <span className="text-[10px] font-medium text-orange-600">
+              Acima de {TEMP_LIMITS.alertC} °C pode disparar Code: 13
+            </span>
+          ) : null}
+        </div>
+        <div className="space-y-2">
+          <div className="grid grid-cols-2 gap-3">
+            <FieldRow
+              label="1.ª camada"
+              temp={settings.firstLayerTempC}
+              speed={settings.firstLayerSpeedMmPerMin}
+              onTempChange={(v) =>
+                onSettingsChange({ ...settings, firstLayerTempC: v })
+              }
+              onSpeedChange={(v) =>
+                onSettingsChange({
+                  ...settings,
+                  firstLayerSpeedMmPerMin: v,
+                })
+              }
+              busy={busy}
+            />
+            <FieldRow
+              label="2.ª camada"
+              temp={settings.secondLayerTempC}
+              speed={settings.secondLayerSpeedMmPerMin}
+              onTempChange={(v) =>
+                onSettingsChange({ ...settings, secondLayerTempC: v })
+              }
+              onSpeedChange={(v) =>
+                onSettingsChange({
+                  ...settings,
+                  secondLayerSpeedMmPerMin: v,
+                })
+              }
+              busy={busy}
+            />
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            <FieldRow
+              label="Demais camadas"
+              temp={settings.otherLayerTempC}
+              speed={settings.otherLayerSpeedMmPerMin}
+              onTempChange={(v) =>
+                onSettingsChange({ ...settings, otherLayerTempC: v })
+              }
+              onSpeedChange={(v) =>
+                onSettingsChange({
+                  ...settings,
+                  otherLayerSpeedMmPerMin: v,
+                })
+              }
+              busy={busy}
+            />
+            <FieldRow
+              label="Deslocamento"
+              temp={null}
+              speed={settings.travelSpeedMmPerMin}
+              onTempChange={() => {}}
+              onSpeedChange={(v) =>
+                onSettingsChange({ ...settings, travelSpeedMmPerMin: v })
+              }
+              busy={busy}
+              travelOnly
+            />
+          </div>
         </div>
       </div>
 

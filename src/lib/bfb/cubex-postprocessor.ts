@@ -16,13 +16,23 @@
  */
 
 import type { SlicePlan } from "@/lib/slicer/stl-slicer";
-import { EXTRUSION, TEMPERATURES } from "@/lib/bfb/cubex-profiles";
+import {
+  EXTRUSION,
+  TEMPERATURES,
+  clampTempC,
+  clampSpeedMmPerMin,
+} from "@/lib/bfb/cubex-profiles";
 
 export interface BfbOptions {
   layerHeight: number;
   extrusionWidth: number;
   firstLayerTempC?: number;
+  secondLayerTempC?: number;
   otherLayerTempC?: number;
+  firstLayerSpeedMmPerMin?: number;
+  secondLayerSpeedMmPerMin?: number;
+  otherLayerSpeedMmPerMin?: number;
+  travelSpeedMmPerMin?: number;
   extruderMmPerRevolution?: number;
   flowCompensation?: number;
   bedHeight?: number;
@@ -86,8 +96,15 @@ export function postProcessToBfb(
 
   const layerHeight = options.layerHeight;
   const extrusionWidth = options.extrusionWidth ?? EXTRUSION.extrusionWidth;
-  const firstTemp = options.firstLayerTempC ?? TEMPERATURES.firstLayerC;
-  const otherTemp = options.otherLayerTempC ?? TEMPERATURES.otherLayersC;
+  const firstTemp = clampTempC(
+    options.firstLayerTempC ?? TEMPERATURES.firstLayerC,
+  );
+  const secondTemp = clampTempC(
+    options.secondLayerTempC ?? options.otherLayerTempC ?? TEMPERATURES.otherLayersC,
+  );
+  const otherTemp = clampTempC(
+    options.otherLayerTempC ?? TEMPERATURES.otherLayersC,
+  );
   const mmPerRev: number =
     options.extruderMmPerRevolution ?? EXTRUSION.extruderMmPerRevolution;
   const flowComp: number =
@@ -130,7 +147,8 @@ export function postProcessToBfb(
       push(linearMove(lastX, lastY, layer.z, 600));
       lastZ = layer.z;
     }
-    if (li === 1) push(`M104 S${fmt(otherTemp, 0)}`);
+    if (li === 1) push(`M104 S${fmt(secondTemp, 0)}`);
+    if (li === 2) push(`M104 S${fmt(otherTemp, 0)}`);
 
     for (const move of layer.moves) {
       if (move.kind === "travel") {
