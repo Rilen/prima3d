@@ -117,6 +117,18 @@ function cubePlan(overrides: Partial<SliceOptions> = {}): SlicePlan {
   return sliceModel(stl, baseOptions(overrides));
 }
 
+function cubePlanWithBaseZ(
+  baseZ: number,
+  overrides: Partial<SliceOptions> = {},
+): SlicePlan {
+  const stl = parseStl(
+    buildBinaryStl(
+      boxTriangles({ min: [0, 0, baseZ], max: [20, 20, baseZ + 10] }),
+    ),
+  );
+  return sliceModel(stl, baseOptions(overrides));
+}
+
 describe("parseStl", () => {
   it("lê STL binário e reconhece formato, triângulos e dimensões", () => {
     const parsed = parseStl(
@@ -251,6 +263,77 @@ describe("sliceModel — cubo sólido 20x20x10", () => {
       for (const move of layer.moves) {
         expect(Math.abs(move.x)).toBeLessThanOrEqual(115);
         expect(Math.abs(move.y)).toBeLessThanOrEqual(135);
+      }
+    }
+  });
+});
+
+describe("sliceModel — referencial Z relativo à base do STL", () => {
+  const plans = new Map([-1, 0, 1].map((z) => [z, cubePlanWithBaseZ(z)]));
+
+  it("gera a primeira camada em Z=0,20 mm para base em Z=0, +1 e −1 mm", () => {
+    for (const baseZ of [-1, 0, 1]) {
+      const plan = plans.get(baseZ)!;
+      expect(plan.stats.layerCount).toBe(50);
+      expect(plan.layers[0].z).toBeCloseTo(0.2, 6);
+      expect(plan.layers[49].z).toBeCloseTo(10, 6);
+    }
+  });
+
+  it("mantém trajetórias de impressão equivalentes entre os três STLs", () => {
+    const reference = plans.get(0)!;
+    for (const baseZ of [-1, 1]) {
+      const plan = plans.get(baseZ)!;
+      expect(plan.stats.layerCount).toBe(reference.stats.layerCount);
+      expect(plan.stats.contourCount).toBe(reference.stats.contourCount);
+      expect(plan.stats.moveCount).toBe(reference.stats.moveCount);
+      expect(plan.stats.extrusionMm).toBeCloseTo(
+        reference.stats.extrusionMm,
+        6,
+      );
+      for (const level of [0, 25, 49]) {
+        expect(plan.layers[level].z).toBeCloseTo(
+          reference.layers[level].z,
+          6,
+        );
+        expect(plan.layers[level].moves).toEqual(
+          reference.layers[level].moves,
+        );
+      }
+    }
+  });
+
+  it("mantém o Z dentro dos limites da máquina", () => {
+    for (const plan of plans.values()) {
+      for (const layer of plan.layers) {
+        expect(layer.z).toBeGreaterThan(0);
+        expect(layer.z).toBeLessThanOrEqual(BED.bedHeight);
+      }
+    }
+  });
+
+  it("sólido oco deslocado em Z também começa em 0,20 mm e mantém o furo livre", () => {
+    const stl = parseStl(
+      buildBinaryStl(
+        plateWithHoleTriangles({
+          size: 20,
+          hole: 8,
+          thickness: 10,
+          zOffset: -1,
+        }),
+      ),
+    );
+    const plan = sliceModel(stl, baseOptions());
+
+    expect(plan.layers[0].z).toBeCloseTo(0.2, 6);
+    expect(plan.layers[49].z).toBeCloseTo(10, 6);
+    expect(plan.stats.contourCount).toBe(100);
+    for (const layer of plan.layers) {
+      for (const move of layer.moves) {
+        if (move.kind !== "extrude") continue;
+        const insideHole =
+          Math.abs(move.x) < 4 - 1e-6 && Math.abs(move.y) < 4 - 1e-6;
+        expect(insideHole).toBe(false);
       }
     }
   });

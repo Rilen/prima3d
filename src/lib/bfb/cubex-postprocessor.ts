@@ -114,6 +114,17 @@ export function postProcessToBfb(
     options.flowCompensation ?? EXTRUSION.flowCompensation;
   const bedHeight = options.bedHeight ?? 240;
 
+  for (const layer of plan.layers) {
+    if (!Number.isFinite(layer.z) || layer.z < 0) {
+      throw new Error("Altura de camada inválida no plano de fatiamento.");
+    }
+    if (layer.z > bedHeight + 1e-6) {
+      throw new Error(
+        `A peça excede a altura útil da CubeX (${fmt(layer.z, 2)} mm > ${fmt(bedHeight, 0)} mm). Reduza ou reoriente o modelo antes de converter.`,
+      );
+    }
+  }
+
   const lines: string[] = [];
   const push = (line: string) => lines.push(line);
 
@@ -144,11 +155,12 @@ export function postProcessToBfb(
 
   for (let li = 0; li < plan.layers.length; li++) {
     const layer = plan.layers[li];
+    const layerZ = layer.z;
 
     turnOff();
-    if (layer.z !== lastZ) {
-      push(linearMove(lastX, lastY, layer.z, 600));
-      lastZ = layer.z;
+    if (layerZ !== lastZ) {
+      push(linearMove(lastX, lastY, layerZ, 600));
+      lastZ = layerZ;
     }
     if (li === 1) push(`M104 S${fmt(secondTemp, 0)}`);
     if (li === 2) push(`M104 S${fmt(otherTemp, 0)}`);
@@ -163,7 +175,7 @@ export function postProcessToBfb(
         ) {
           continue;
         }
-        push(linearMove(move.x, move.y, layer.z, move.feed));
+        push(linearMove(move.x, move.y, layerZ, move.feed));
         lastX = move.x;
         lastY = move.y;
         lastFeed = move.feed;
@@ -188,7 +200,7 @@ export function postProcessToBfb(
         currentRpm = rpm;
       }
 
-      push(linearMove(move.x, move.y, layer.z, move.feed));
+      push(linearMove(move.x, move.y, layerZ, move.feed));
       lastX = move.x;
       lastY = move.y;
       lastFeed = move.feed;

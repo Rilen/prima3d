@@ -76,6 +76,8 @@ export interface PlateWithHoleSpec {
   hole: number;
   /** Espessura (Z). */
   thickness: number;
+  /** Deslocamento da base em Z (mm). Padrão: 0. */
+  zOffset?: number;
 }
 
 /**
@@ -86,9 +88,12 @@ export function plateWithHoleTriangles({
   size,
   hole,
   thickness,
+  zOffset = 0,
 }: PlateWithHoleSpec): Triangle[] {
   const half = size / 2;
   const h = hole / 2;
+  const z0 = zOffset;
+  const z1 = zOffset + thickness;
   const tris: Triangle[] = [];
 
   const outer: [number, number][] = [
@@ -111,10 +116,10 @@ export function plateWithHoleTriangles({
     const n: Vec3Tuple = [by - ay, -(bx - ax), 0];
     addQuad(
       tris,
-      [ax, ay, 0],
-      [bx, by, 0],
-      [bx, by, thickness],
-      [ax, ay, thickness],
+      [ax, ay, z0],
+      [bx, by, z0],
+      [bx, by, z1],
+      [ax, ay, z1],
       n,
     );
   }
@@ -125,10 +130,10 @@ export function plateWithHoleTriangles({
     const [bx, by] = inner[(i + 1) % 4];
     addQuad(
       tris,
-      [ax, ay, 0],
-      [bx, by, 0],
-      [bx, by, thickness],
-      [ax, ay, thickness],
+      [ax, ay, z0],
+      [bx, by, z0],
+      [bx, by, z1],
+      [ax, ay, z1],
       [-(by - ay), bx - ax, 0],
     );
   }
@@ -141,13 +146,13 @@ export function plateWithHoleTriangles({
     const [i1x, i1y] = inner[(i + 1) % 4];
     addQuad(
       tris,
-      [o0x, o0y, thickness],
-      [o1x, o1y, thickness],
-      [i1x, i1y, thickness],
-      [i0x, i0y, thickness],
+      [o0x, o0y, z1],
+      [o1x, o1y, z1],
+      [i1x, i1y, z1],
+      [i0x, i0y, z1],
       [0, 0, 1],
     );
-    addQuad(tris, [o0x, o0y, 0], [o1x, o1y, 0], [i1x, i1y, 0], [i0x, i0y, 0], [0, 0, -1]);
+    addQuad(tris, [o0x, o0y, z0], [o1x, o1y, z0], [i1x, i1y, z0], [i0x, i0y, z0], [0, 0, -1]);
   }
 
   return tris;

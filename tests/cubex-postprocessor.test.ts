@@ -40,6 +40,129 @@ function buildDocument() {
   return { plan, doc, lines: doc.content.split("\r\n") };
 }
 
+function buildDocumentAtBaseZ(baseZ: number) {
+  const stl = parseStl(
+    buildBinaryStl(
+      boxTriangles({ min: [0, 0, baseZ], max: [20, 20, baseZ + 10] }),
+    ),
+  );
+  const plan = sliceModel(stl, {
+    layerHeight: 0.2,
+    infillDensity: 0.2,
+    wallCount: WALLS.count,
+    extrusionWidth: EXTRUSION.extrusionWidth,
+    infillAngleDeg: 45,
+    solidTopBottomMm: WALLS.topBottomMm,
+    supports: false,
+    bedWidth: CUBEX_BED.width,
+    bedDepth: CUBEX_BED.depth,
+    bedHeight: CUBEX_BED.height,
+  });
+  const doc = postProcessToBfb(plan, {
+    layerHeight: 0.2,
+    extrusionWidth: EXTRUSION.extrusionWidth,
+    bedHeight: CUBEX_BED.height,
+  });
+  return { plan, doc, lines: doc.content.split("\r\n") };
+}
+
+describe("postProcessToBfb — referencial Z relativo à base do STL", () => {
+  it("emite a primeira camada em Z0.2 para base em Z=0, +1 e −1 mm", () => {
+    const docs = [-1, 0, 1].map((baseZ) => buildDocumentAtBaseZ(baseZ));
+    for (const { doc, lines } of docs) {
+      const moves = lines.filter((line) => line.startsWith("G1 "));
+      expect(moves[0]).toBe("G1 X0 Y0 Z0.2 F600");
+      expect(doc.stats.maxZ).toBeCloseTo(10, 3);
+    }
+    expect(docs[1].doc.content).toBe(docs[0].doc.content);
+    expect(docs[2].doc.content).toBe(docs[0].doc.content);
+  });
+
+  it("mantém todos os movimentos dentro dos limites de Z e estaciona em Z seguro", () => {
+    const { doc, lines } = buildDocumentAtBaseZ(-1);
+    const moves = lines.filter((line) => line.startsWith("G1 "));
+    const zValues = moves.map((line) => {
+      const match = / Z(-?\d+(?:\.\d+)?) F/.exec(line);
+      expect(match, line).not.toBeNull();
+      return Number(match![1]);
+    });
+    for (const z of zValues) {
+      expect(z).toBeGreaterThanOrEqual(0);
+      expect(z).toBeLessThanOrEqual(CUBEX_BED.height);
+    }
+    const [lift, park] = moves.slice(-2);
+    const safeZ = Number(lift.split(" ")[3].slice(1));
+    expect(safeZ).toBe(40);
+    expect(park).toBe(`G1 X0 Y0 Z${safeZ} F3000`);
+    expect(doc.stats.maxZ).toBeLessThanOrEqual(CUBEX_BED.height);
+  });
+
+  it("bloqueia a exportação quando a peça excede a altura útil", () => {
+    const stl = parseStl(
+      buildBinaryStl(boxTriangles({ min: [0, 0, 0], max: [20, 20, 260] })),
+    );
+    const plan = sliceModel(stl, {
+      layerHeight: 20,
+      infillDensity: 0.2,
+      wallCount: WALLS.count,
+      extrusionWidth: EXTRUSION.extrusionWidth,
+      infillAngleDeg: 45,
+      solidTopBottomMm: WALLS.topBottomMm,
+      supports: false,
+      bedWidth: CUBEX_BED.width,
+      bedDepth: CUBEX_BED.depth,
+      bedHeight: CUBEX_BED.height,
+    });
+    expect(plan.model.overflowZ).toBe(20);
+    expect(() =>
+      postProcessToBfb(plan, {
+        layerHeight: 20,
+        extrusionWidth: EXTRUSION.extrusionWidth,
+        bedHeight: CUBEX_BED.height,
+      }),
+    ).toThrow(/altura útil|excede/i);
+  });
+
+  it("aceita peça que cabe exatamente no limite de altura", () => {
+    const stl = parseStl(
+      buildBinaryStl(
+        boxTriangles({ min: [0, 0, 0], max: [20, 20, CUBEX_BED.height] }),
+      ),
+    );
+    const plan = sliceModel(stl, {
+      layerHeight: 0.2,
+      infillDensity: 0.2,
+      wallCount: WALLS.count,
+      extrusionWidth: EXTRUSION.extrusionWidth,
+      infillAngleDeg: 45,
+      solidTopBottomMm: WALLS.topBottomMm,
+      supports: false,
+      bedWidth: CUBEX_BED.width,
+      bedDepth: CUBEX_BED.depth,
+      bedHeight: CUBEX_BED.height,
+    });
+    const doc = postProcessToBfb(plan, {
+      layerHeight: 0.2,
+      extrusionWidth: EXTRUSION.extrusionWidth,
+      bedHeight: CUBEX_BED.height,
+    });
+    const lines = doc.content.split("\r\n");
+    const zValues = lines
+      .filter((line) => line.startsWith("G1 "))
+      .map((line) => Number(/ Z(-?\d+(?:\.\d+)?) F/.exec(line)![1]));
+    expect(plan.stats.layerCount).toBe(1200);
+    expect(plan.layers[plan.layers.length - 1].z).toBeCloseTo(
+      CUBEX_BED.height,
+      6,
+    );
+    expect(zValues[0]).toBe(0.2);
+    expect(Math.max(...zValues)).toBe(CUBEX_BED.height);
+    expect(zValues.every((z) => z >= 0 && z <= CUBEX_BED.height)).toBe(true);
+    expect(doc.stats.maxZ).toBeCloseTo(CUBEX_BED.height, 3);
+    expect(lines[0]).toBe("^Firmware:v1.07");
+  });
+});
+
 describe("postProcessToBfb — cabeçalho e codificação", () => {
   const { doc, lines } = buildDocument();
 
