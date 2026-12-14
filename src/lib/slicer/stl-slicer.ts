@@ -1033,7 +1033,8 @@ export function sliceModel(stl: ParsedStl, opts: SliceOptions): SlicePlan {
   let estimatedSeconds = 0;
 
   for (let level = 0; level < levelCount; level++) {
-    const z = b.min.z + (level + 1) * layerHeight;
+    // Z da máquina é relativo à base do modelo, independente do Z no STL.
+    const z = (level + 1) * layerHeight;
     const isFirst = level === 0;
     const contours = machineContours[level];
 

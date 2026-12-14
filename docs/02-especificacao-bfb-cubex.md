@@ -75,6 +75,8 @@ compatíveis com arquivos BFB de referência.
 - Origem lógica no **centro da mesa**: `X = 0, Y = 0`.
 - Limites: `X ∈ [-115, 115]`, `Y ∈ [-135, 135]`, `Z ∈ [0, 240]` mm.
 - Z cresce a cada camada; a primeira camada é impressa em `Z = altura_camada`.
+  O Z da impressão é relativo à base do modelo, independentemente do Z gravado
+  no STL (o plano de corte permanece nas coordenadas da malha).
 - O fatiador centraliza o modelo automaticamente em X/Y.
 
 ## 6. Sequência de impressão

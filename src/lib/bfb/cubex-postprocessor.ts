@@ -144,11 +144,12 @@ export function postProcessToBfb(
 
   for (let li = 0; li < plan.layers.length; li++) {
     const layer = plan.layers[li];
+    const layerZ = Math.min(bedHeight, Math.max(0, layer.z));
 
     turnOff();
-    if (layer.z !== lastZ) {
-      push(linearMove(lastX, lastY, layer.z, 600));
-      lastZ = layer.z;
+    if (layerZ !== lastZ) {
+      push(linearMove(lastX, lastY, layerZ, 600));
+      lastZ = layerZ;
     }
     if (li === 1) push(`M104 S${fmt(secondTemp, 0)}`);
     if (li === 2) push(`M104 S${fmt(otherTemp, 0)}`);
@@ -163,7 +164,7 @@ export function postProcessToBfb(
         ) {
           continue;
         }
-        push(linearMove(move.x, move.y, layer.z, move.feed));
+        push(linearMove(move.x, move.y, layerZ, move.feed));
         lastX = move.x;
         lastY = move.y;
         lastFeed = move.feed;
@@ -188,7 +189,7 @@ export function postProcessToBfb(
         currentRpm = rpm;
       }
 
-      push(linearMove(move.x, move.y, layer.z, move.feed));
+      push(linearMove(move.x, move.y, layerZ, move.feed));
       lastX = move.x;
       lastY = move.y;
       lastFeed = move.feed;
