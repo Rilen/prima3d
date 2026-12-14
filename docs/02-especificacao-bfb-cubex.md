@@ -77,6 +77,8 @@ compatíveis com arquivos BFB de referência.
 - Z cresce a cada camada; a primeira camada é impressa em `Z = altura_camada`.
   O Z da impressão é relativo à base do modelo, independentemente do Z gravado
   no STL (o plano de corte permanece nas coordenadas da malha).
+- A exportação `.bfb` é recusada quando alguma camada ultrapassa a altura útil
+  (`Z > 240 mm`); o modelo precisa ser reduzido ou reorientado antes de converter.
 - O fatiador centraliza o modelo automaticamente em X/Y.
 
 ## 6. Sequência de impressão

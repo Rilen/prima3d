@@ -97,7 +97,7 @@ describe("postProcessToBfb — referencial Z relativo à base do STL", () => {
     expect(doc.stats.maxZ).toBeLessThanOrEqual(CUBEX_BED.height);
   });
 
-  it("limita o Z impresso à altura da mesa em peça maior que o volume", () => {
+  it("bloqueia a exportação quando a peça excede a altura útil", () => {
     const stl = parseStl(
       buildBinaryStl(boxTriangles({ min: [0, 0, 0], max: [20, 20, 260] })),
     );
@@ -113,20 +113,53 @@ describe("postProcessToBfb — referencial Z relativo à base do STL", () => {
       bedDepth: CUBEX_BED.depth,
       bedHeight: CUBEX_BED.height,
     });
+    expect(plan.model.overflowZ).toBe(20);
+    expect(() =>
+      postProcessToBfb(plan, {
+        layerHeight: 20,
+        extrusionWidth: EXTRUSION.extrusionWidth,
+        bedHeight: CUBEX_BED.height,
+      }),
+    ).toThrow(/altura útil|excede/i);
+  });
+
+  it("aceita peça que cabe exatamente no limite de altura", () => {
+    const stl = parseStl(
+      buildBinaryStl(
+        boxTriangles({ min: [0, 0, 0], max: [20, 20, CUBEX_BED.height] }),
+      ),
+    );
+    const plan = sliceModel(stl, {
+      layerHeight: 0.2,
+      infillDensity: 0.2,
+      wallCount: WALLS.count,
+      extrusionWidth: EXTRUSION.extrusionWidth,
+      infillAngleDeg: 45,
+      solidTopBottomMm: WALLS.topBottomMm,
+      supports: false,
+      bedWidth: CUBEX_BED.width,
+      bedDepth: CUBEX_BED.depth,
+      bedHeight: CUBEX_BED.height,
+    });
     const doc = postProcessToBfb(plan, {
-      layerHeight: 20,
+      layerHeight: 0.2,
       extrusionWidth: EXTRUSION.extrusionWidth,
       bedHeight: CUBEX_BED.height,
     });
-    const zValues = doc.content
-      .split("\r\n")
+    const lines = doc.content.split("\r\n");
+    const zValues = lines
       .filter((line) => line.startsWith("G1 "))
       .map((line) => Number(/ Z(-?\d+(?:\.\d+)?) F/.exec(line)![1]));
-    for (const z of zValues) {
-      expect(z).toBeGreaterThanOrEqual(0);
-      expect(z).toBeLessThanOrEqual(CUBEX_BED.height);
-    }
+    expect(plan.stats.layerCount).toBe(1200);
+    expect(plan.layers[plan.layers.length - 1].z).toBeCloseTo(
+      CUBEX_BED.height,
+      6,
+    );
+    expect(zValues[0]).toBe(0.2);
     expect(Math.max(...zValues)).toBe(CUBEX_BED.height);
+    expect(zValues.every((z) => z >= 0 && z <= CUBEX_BED.height)).toBe(true);
+    expect(doc.stats.maxZ).toBeCloseTo(CUBEX_BED.height, 3);
+    expect(lines[0]).toBe("^Firmware:v1.07");
   });
 });
 
